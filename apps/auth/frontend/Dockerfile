@@ -22,7 +22,7 @@ COPY packages/style packages/style
 COPY apps/auth/frontend apps/auth/frontend
 RUN npm run build -w packages/style && npm run build -w apps/auth/frontend
 
-FROM nginx:1.30.6-alpine@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311
+FROM nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f848adaba14d28c7c7
 
 # The Alpine packages get their security fixes between base image updates.
 RUN apk upgrade --no-cache
