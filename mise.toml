@@ -66,8 +66,9 @@ description = "Check that generated Go queries match their SQL"
 shell = "bash -c"
 run = """
 set -euo pipefail
-for config in apps/*/backend/sqlc.yaml; do
-  (cd "$(dirname "$config")" && sqlc diff)
+shopt -s nullglob
+for config in apps/*/backend/sqlc.{yaml,yml,json}; do
+  (cd "$(dirname "$config")" && sqlc diff -f "$(basename "$config")")
 done
 """
 

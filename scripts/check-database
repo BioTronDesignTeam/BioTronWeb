@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 scratch=$(mktemp -d)
 test_pg=biotron-check-pg-$$-$RANDOM
 cleanup() {
-  docker rm -f "$test_pg" >/dev/null 2>&1 || true
+  docker rm -fv "$test_pg" >/dev/null 2>&1 || true
   rm -rf "$scratch"
 }
 trap cleanup EXIT
@@ -28,7 +28,7 @@ else
   port=$(docker port "$test_pg" 5432/tcp | sed 's/.*://')
   internal_port=5432
 fi
-PGPASSWORD=$password scripts/test-database --network "container:$test_pg" \
+PGUSER=biotron PGPASSWORD=$password scripts/test-database --network "container:$test_pg" \
   --host "127.0.0.1:$internal_port" > "$scratch/test-env"
 # Rewrite only the generated fixture URLs for native host port forwarding.
 sed "s/127.0.0.1:$internal_port/127.0.0.1:$port/g" "$scratch/test-env" > "$scratch/forwarded-env"

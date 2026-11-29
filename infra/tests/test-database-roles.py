@@ -115,7 +115,7 @@ class DatabaseRoleTests(unittest.TestCase):
             if result.returncode != 0:
                 raise AssertionError(result.stdout + result.stderr)
         finally:
-            docker('rm', '-f', container, check=False)
+            docker('rm', '-f', '-v', container, check=False)
 
     @classmethod
     def migrate(cls, app, *args, check=True):

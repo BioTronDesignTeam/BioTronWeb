@@ -74,8 +74,8 @@ the GitHub-owner gate on its web administration.
 
 Create a team calendar in Google Calendar, make its event details public,
 and manage editors through Google's sharing settings. Set
-`VITE_GOOGLE_CALENDAR_ID` for a local Biotron build; CI uses the public GitHub
-repository variable `GOOGLE_CALENDAR_ID`. Until set, `/calendar` clearly says
+`VITE_GOOGLE_CALENDAR_ID` when building Biotron locally or manually building
+its image. Until set, `/calendar` clearly says
 the calendar is not available. The page embeds Google Calendar and offers
 open/subscribe links; it needs no API key.
 

@@ -28,8 +28,8 @@ development, start the frontend and backend independently using the commands bel
 
 ## Develop
 
-Use the native toolchain from `mise.toml`. It supplies Node 24 and Go 1.27, and
-its post-create step installs the workspaces. Then:
+Run `mise install` and `mise run setup` from the repository root for the native
+Node/Go toolchain and workspace dependencies. Then:
 
 ```bash
 npm run dev -w apps/exogui/frontend          # http://localhost:5174

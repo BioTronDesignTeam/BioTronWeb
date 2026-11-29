@@ -21,10 +21,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [frontend, backend, database, runtime, security]
+        task: [frontend, backend, database, runtime, lint, security]
     env:
       TASK: ${{ matrix.task }}
-      SECRET_BASE: ${{ github.event_name == 'push' && github.event.before || 'origin/main' }}
+      SECRET_BASE: ${{ github.event_name == 'push' && github.event.before || github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
