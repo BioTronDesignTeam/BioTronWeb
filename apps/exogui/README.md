@@ -8,7 +8,7 @@ that posts telemetry, is not in this repository.
 
 This app was the `exo-gui` repository. `exo-gui` is still its app id in Auth.
 Its Compose project is `biotron-exogui`, and it reports its events as
-`exogui-api`. The code is MIT licensed; see `LICENSE`.
+`exogui-api`.
 
 ## Layout
 
