@@ -67,7 +67,9 @@ cp apps/sprinter/.env.example apps/sprinter/.env   # Discord stays off
 `./scripts/launch web --build` starts every app instead. `./scripts/launch` reads each
 app's `.env`; plain `docker compose` from the root does not.
 
-The UI is at http://localhost:5178 and the API at http://localhost:8084.
+The UI is at http://localhost:5175 and the API at http://localhost:8082.
+Dev, built preview, and Compose share frontend port 5175; run one mode at a
+time. Vite refuses a busy port. The native API defaults to 8082.
 `SPRINTER_DISCORD_ENABLED` decides whether the bot runs at all. Off, the
 default, runs the admin API alone: no gateway session, no commands, no
 scheduler, and the Discord variables are never read. Production runs this
@@ -206,8 +208,8 @@ id is a string of digits. A guard must name at least one role.
 
 `DATABASE_URL` is Sprinter's own application-role URL. Migrations use
 `MIGRATE_DATABASE_URL`. The GitHub configuration is documented in
-`go/authclient/README.md`; `FRONTEND_URL` defaults to localhost:5178.
-`VITE_API_URL` points at this app's API (localhost:8084, or `/api` in deployment).
+`go/authclient/README.md`; `FRONTEND_URL` defaults to localhost:5175.
+`VITE_API_URL` points at this app's API (localhost:8082, or `/api` in deployment).
 Google Calendar uses `GOOGLE_CALENDAR_ID` and `GOOGLE_CALENDAR_API_KEY`.
 
 Discord is off by default. Set `SPRINTER_DISCORD_ENABLED=true`, `DISCORD_TOKEN`

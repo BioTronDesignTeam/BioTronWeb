@@ -49,7 +49,7 @@ func Load() Config {
 	return Config{
 		Discord:              discord,
 		discordErr:           discordErr,
-		Port:                 getenv("PORT", "8080"),
+		Port:                 getenv("PORT", "8082"),
 		DatabaseURL:          os.Getenv("DATABASE_URL"),
 		DiscordToken:         strings.TrimSpace(os.Getenv("DISCORD_TOKEN")),
 		DiscordGuildID:       strings.TrimSpace(os.Getenv("DISCORD_GUILD_ID")),
@@ -101,7 +101,7 @@ func (c Config) Validate() error {
 }
 
 // DefaultFrontendURL is the admin UI's local origin.
-const DefaultFrontendURL = "http://localhost:5178"
+const DefaultFrontendURL = "http://localhost:5175"
 
 // AllowedOrigins are the origins that may make credentialed admin requests.
 // It never returns an empty list: an empty list would shut the admin page

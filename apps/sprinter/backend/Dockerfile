@@ -21,6 +21,7 @@ FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c86
 COPY --from=build /out/sprinter /usr/local/bin/sprinter
 
 USER nonroot
+ENV PORT=8080
 EXPOSE 8080
 
 CMD ["sprinter"]

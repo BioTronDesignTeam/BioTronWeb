@@ -28,7 +28,7 @@ Webhooks and device flow are not required. Set the callback to the relevant URL:
 | App | Local callback | Deployed callback |
 | --- | --- | --- |
 | ExoGUI | `http://localhost:8081/auth/github/callback` | `https://exogui.<domain>/api/auth/github/callback` |
-| Sprinter | `http://localhost:8084/auth/github/callback` | `https://sprinter.<domain>/api/auth/github/callback` |
+| Sprinter | `http://localhost:8082/auth/github/callback` | `https://sprinter.<domain>/api/auth/github/callback` |
 
 The backend needs `GITHUB_ORG`, `GITHUB_APP_ID`, `GITHUB_APP_CLIENT_ID`,
 `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `SESSION_SIGNING_KEY`

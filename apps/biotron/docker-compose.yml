@@ -17,10 +17,10 @@ services:
       dockerfile: apps/biotron/frontend/Dockerfile
       args:
         VITE_GOOGLE_CALENDAR_ID: ${BIOTRON_VITE_GOOGLE_CALENDAR_ID:-${VITE_GOOGLE_CALENDAR_ID:-}}
-        VITE_SITE_URL: ${BIOTRON_VITE_SITE_URL:-${VITE_SITE_URL:-http://localhost:5177}}
+        VITE_SITE_URL: ${BIOTRON_VITE_SITE_URL:-${VITE_SITE_URL:-http://localhost:5173}}
         VITE_GOOGLE_SITE_VERIFICATION: ${BIOTRON_VITE_GOOGLE_SITE_VERIFICATION:-${VITE_GOOGLE_SITE_VERIFICATION:-}}
     ports:
-      - "127.0.0.1:${BIOTRON_WEB_PORT:-${WEB_PORT:-5177}}:80"
+      - "127.0.0.1:${BIOTRON_WEB_PORT:-${WEB_PORT:-5173}}:80"
     networks:
       biotron:
         aliases:

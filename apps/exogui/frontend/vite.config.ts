@@ -8,8 +8,10 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), biotronFavicon()],
   envDir: '..',
   server: {
-    // bind 0.0.0.0 so the port is reachable from the host (dev container / docker)
+    // Bind all interfaces for explicit forwarding when needed.
     host: true,
     port: 5174,
+    strictPort: true,
   },
+  preview: { host: true, port: 5174, strictPort: true },
 });

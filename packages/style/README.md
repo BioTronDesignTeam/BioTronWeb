@@ -14,6 +14,7 @@ button primitives without requiring Tailwind or another CSS framework.
 
 Run `mise install` and `mise run setup` at the repository root, then use
 `npm run build -w packages/style` and `npm test -w packages/style`.
+Library-only dev/preview commands use port 5176 with strict port checking.
 
 BioTronStyle is a build-time dependency for other frontends. It has no runtime
 container, environment file, database, or production service.

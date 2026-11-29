@@ -8,7 +8,7 @@ import type {
   SprinterStatus,
 } from './types';
 
-export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8084').replace(/\/$/, '');
+export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8082').replace(/\/$/, '');
 export const AUTH_URL = API_URL;
 
 // Told when an admin request answers 401, so the session is re-checked and

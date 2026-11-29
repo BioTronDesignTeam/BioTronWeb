@@ -336,11 +336,11 @@ func TestDiscordFlagIsReported(t *testing.T) {
 // Routing is plain http.ServeMux: exact paths and the mux's own 404 and 405.
 // CORS answers a preflight before any route or gate.
 func TestRouting(t *testing.T) {
-	origins := config.Config{FrontendURL: "http://localhost:5178"}
+	origins := config.Config{FrontendURL: "http://localhost:5175"}
 	app := &testApp{t: t, app: New(origins, &fakeStore{guards: []store.Guard{}},
 		adminAuth(t), &logclient.Client{}, nil)}
-	origin := map[string]string{"Origin": "http://localhost:5178"}
-	preflight := map[string]string{"Origin": "http://localhost:5178", "Access-Control-Request-Method": "PUT"}
+	origin := map[string]string{"Origin": "http://localhost:5175"}
+	preflight := map[string]string{"Origin": "http://localhost:5175", "Access-Control-Request-Method": "PUT"}
 	cases := []struct {
 		name, method, path string
 		headers            map[string]string
@@ -362,7 +362,7 @@ func TestRouting(t *testing.T) {
 		{
 			name: "status with an allowed origin", method: http.MethodGet, path: "/v1/auth/status", headers: origin,
 			status: 200, header: map[string]string{
-				"Vary": "Origin", "Access-Control-Allow-Origin": "http://localhost:5178",
+				"Vary": "Origin", "Access-Control-Allow-Origin": "http://localhost:5175",
 				"Access-Control-Allow-Credentials": "true", "Content-Type": "application/json; charset=utf-8",
 			},
 		},
@@ -375,7 +375,7 @@ func TestRouting(t *testing.T) {
 			name: "preflight", method: http.MethodOptions, path: "/v1/admin/guards/agent", headers: preflight,
 			status: 204, header: map[string]string{
 				"Vary":                         "Access-Control-Request-Method, Access-Control-Request-Headers, Origin",
-				"Access-Control-Allow-Origin":  "http://localhost:5178",
+				"Access-Control-Allow-Origin":  "http://localhost:5175",
 				"Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
 				"Access-Control-Allow-Headers": "Content-Type, X-Requested-With",
 			},

@@ -92,10 +92,10 @@ func TestLoadWithoutDiscordNeedsNoCredentials(t *testing.T) {
 
 func TestAllowedOrigins(t *testing.T) {
 	config := Config{
-		FrontendURL: "http://localhost:5178/",
-		CORSOrigins: []string{"http://127.0.0.1:5178", "http://localhost:5178", " "},
+		FrontendURL: "http://localhost:5175/",
+		CORSOrigins: []string{"http://127.0.0.1:5175", "http://localhost:5175", " "},
 	}
-	want := []string{"http://localhost:5178", "http://127.0.0.1:5178"}
+	want := []string{"http://localhost:5175", "http://127.0.0.1:5175"}
 	if got := config.AllowedOrigins(); !slices.Equal(got, want) {
 		t.Fatalf("AllowedOrigins() = %q, want %q", got, want)
 	}

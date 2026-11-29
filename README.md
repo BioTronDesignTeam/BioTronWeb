@@ -4,10 +4,10 @@ Three applications share one repository and a component library.
 
 | Path | Purpose | Local ports |
 | --- | --- | --- |
-| `apps/biotron` | Public website, including the Google Calendar page | 5177 |
+| `apps/biotron` | Public website, including the Google Calendar page | 5173 / 8080 reserved |
 | `apps/exogui` | Exoskeleton UI and Go API | 5174 / 8081 |
-| `apps/sprinter` | Discord bot, scheduler, admin UI and Go API | 5178 / 8084 |
-| `packages/style` | Shared UI, theme, and session components | |
+| `apps/sprinter` | Discord bot, scheduler, admin UI and Go API | 5175 / 8082 |
+| `packages/style` | Shared UI, theme, and session components | 5176 (development only) |
 | `go/authclient` | GitHub login and authorization inside each gated backend | |
 | `go/logclient` | Optional Grafana/PostHog logging | |
 | `infra` | Postgres, migrations, edge and Infisical | |
@@ -17,6 +17,11 @@ membership owns permissions: active members can view ExoGUI; owners can also
 send commands and administer Sprinter. Biotron is public. Each gated app has
 its own session and login handlers; neither depends on a central Auth service.
 The former Status app remains retired; status pages are hosted outside this repo.
+
+Vite dev, built preview, and Compose share each app's frontend port; run one
+mode at a time. Vite fails on a busy port instead of choosing a different one.
+The native ExoGUI/Sprinter APIs use 8081/8082. Biotron has no API, so 8080 stays
+reserved. Container-internal ports remain separate from these host mappings.
 
 ## Development
 
