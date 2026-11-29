@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Mail, ArrowUp } from 'lucide-react';
 import InstagramIcon from './InstagramIcon';
@@ -5,6 +6,7 @@ import { CONTACT, PROJECTS } from '../data/projects';
 import { scrollToY } from '../lib/scroll';
 
 export default function Footer() {
+  const [year] = useState(() => new Date().getFullYear());
   return (
     <footer className="footer" id="contact">
       <div className="container-wide footer__inner">
@@ -54,7 +56,7 @@ export default function Footer() {
 
       <div className="container-wide footer__base">
         <span>
-          © {new Date().getFullYear()} {CONTACT.org}
+          © {year} {CONTACT.org}
         </span>
         <span className="mono-label">Waterloo, ON · Canada</span>
       </div>
