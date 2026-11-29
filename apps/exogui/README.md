@@ -21,23 +21,10 @@ Its Compose project is `biotron-exogui`, and it reports its events as
 
 ## Run
 
-Exo needs a running Auth (see `apps/auth/README.md`), which needs the
-Postgres from `infra/`. Start them with Exo, from the monorepo root:
-
-```bash
-cp infra/.env.example infra/.env
-cp apps/auth/.env.example apps/auth/.env   # set the GitHub App values
-cp apps/exogui/.env.example apps/exogui/.env
-./launch infra
-./launch web --build --no-biotron --no-calendar --no-sprinter
-```
-
-`./launch web --build` starts every app instead. `./launch` reads each
-app's `.env`; plain `docker compose` from the root does not.
-
-The UI is at http://localhost:5174 and the API at http://localhost:8081. The
-browser signs in against Auth on port 8080. The API reaches Auth at
-`OAUTH_MANAGER_URL` over the `biotron` network.
+Configure this app's GitHub credentials as described in
+[the shared auth guide](../../go/authclient/README.md), then run `./launch web
+--no-sprinter --build` from the root. ExoGUI needs no database. For Vite/Go
+development, start the frontend and backend independently using the commands below.
 
 ## Develop
 
@@ -55,13 +42,11 @@ The backend defaults to port 8080, which Auth uses, so pass `PORT=8081`.
 ## Environment
 
 One file, `apps/exogui/.env`, feeds Compose, the backend, and the frontend. Do not add environment files below it. The backend reads `PORT`,
-`FRONTEND_URL`, and `OAUTH_MANAGER_URL` in
 `backend/internal/config`. The shared `go/logclient` reads `LOG_LEVEL`
 and the optional Grafana and PostHog variables listed in
 `go/logclient/README.md`.
 
 - `FRONTEND_URL` is the one CORS origin.
-- `OAUTH_MANAGER_URL` defaults to `http://oauth-manager:8080`, Auth on the
   instance network; an empty value means the default too. When Auth is
   unreachable, every gated route answers `503`.
 
@@ -71,46 +56,11 @@ if either is unset. Nothing in the UI calls the API yet.
 
 ## Authorization
 
-Auth owns identity and permissions. Exo's app id is `exo-gui`. It declares
-three permissions: `live`, `historical`, and `commands`. A daily guest key
-opens `live` and `historical` on Exo and never `commands`. Auth enforces that;
-Exo holds it by asking on every request.
-
-The gate is `go/authclient`. Each permission has its own route prefix, and
-`Require(permission)` wraps the whole prefix, so a route added under it
-cannot forget the check:
-
-| Prefix | Permission | Who passes |
-|---|---|---|
-| `/v1/live/` | `live` | granted members, managers, superusers, daily guests |
-| `/v1/historical/` | `historical` | granted members, managers, superusers, daily guests |
-| `/v1/commands/` | `commands` | granted members, managers, superusers; never a guest |
-
-A signed-in member with no Exo GUI permission is refused by all three.
-Each request asks `GET {OAUTH_MANAGER_URL}/v1/session?app=exo-gui&permission=<key>`
-with the caller's cookie:
-
-| Situation | Exo answers |
-|---|---|
-| Mutating request without `X-Requested-With: XMLHttpRequest` | `403`, Auth not asked |
-| No cookie, or Auth refuses the session | `401` |
-| Signed in without the permission | `403` with `{"error":"permission required","permission":"<key>"}` |
-| Auth unreachable or an unexpected status | `503` |
-| Signed in with the permission | the handler runs |
-
-A request with no cookie never reaches Auth. `401` and `403` stay distinct,
-so a signed-in operator is never sent back to a sign-in button that already
-worked. A handler reads the operator with `authclient.OperatorFrom(r)`, and
-the request event names them as `actor`.
-
-`GET /v1/auth/status` tells the UI who is signed in and what they hold:
-`{"operator": {...}, "can_live": true, "can_historical": true,
-"can_commands": false, "permissions": {...}}`, with `operator` left out when
-no one is signed in.
-
-No data or command route exists yet. Mount each in the mux for its prefix in
-`server.go`. Use the constants in `backend/internal/auth`, not string
-literals.
+ExoGUI owns its sign-in callback and session through `go/authclient`. Active
+GitHub organization members and owners may read live/historical routes;
+only owners may use `/v1/commands/`. The backend checks the current role on
+every request and fails closed on GitHub errors. There are no guest keys or
+custom grants. See [authentication setup](../../go/authclient/README.md).
 
 ## Backend
 
@@ -133,34 +83,10 @@ listener included.
 
 ## Frontend
 
-The session, sign-in screen, and account menu come from `@biotron/style`.
-The sign-in card is titled "Exo GUI" and offers Sign in with GitHub and the
-Daily guest key. GitHub sign-in redirects to
-`{VITE_AUTH_URL}/auth/github/login` with this origin as `redirect`. The
-guest field posts `app_id` and `key` to `/auth/guest`. A return with
-`?auth=denied` or `?auth=banned` shows the matching notice, and the query
-is removed from the address.
-
-`SessionProvider` checks the session with `/auth/me?app=exo-gui`, then asks
-`/v1/check` for `live`, `historical`, and `commands`. It re-checks on load,
-when the tab regains focus or becomes visible, and every ten minutes, so a
-guest session that ends at Eastern midnight is noticed without a reload, and
-then says the session expired. Only a `401` or `403` signs an operator out;
-a network error never drops a signed-in session, and an Auth outage shows a
-retrying "can't reach sign-in" screen instead of the sign-in card. Sign out
-sends `X-Requested-With`, which Auth requires.
-
-A signed-in member with none of the three permissions sees Access denied,
-not the app. Guests hold `live` and `historical`, so they get in.
-
-The top bar leads with the wordmark from `@biotron/style` and, on wide
-screens, the "Exo GUI" label, then the machine
-selector, the Live / Historical toggle in the centre, and the theme toggle
-and account menu on the right. Below `lg` the toggle moves to a second row of
-its own, and on a phone the wordmark gives way to the hand mark, so the header
-fits a 375px screen. The machine list is one placeholder,
-`TestDummyExo`, hard-coded in `App.tsx`. The main area names the chosen mode
-and machine and nothing else.
+The shared SessionProvider calls this app's own `/v1/auth/status`; sign-in and
+sign-out use its API too. `VITE_API_URL` is `/api` in deployment and defaults
+to `http://localhost:8081` locally. Session cookies are host-only; the frontend
+never handles GitHub tokens or private keys. The public site has no session.
 
 ## Database
 

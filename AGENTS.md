@@ -14,13 +14,11 @@ Local development can use untracked `.env` files.
 | Path | What | Old repository name |
 |---|---|---|
 | `apps/biotron` | Public team website | `Biotron-Site` |
-| `apps/calendar` | Public calendars and feeds | `BiotronCalendar` |
-| `apps/auth` | GitHub OAuth, sessions, permissions | `OAuthManager` |
 | `apps/exogui` | Exoskeleton operator UI and API | `exo-gui` |
 | `apps/sprinter` | Discord bot and admin UI | `Sprinter` |
 | `packages/style` | `@biotron/style` shared components | `BioTronStyle` |
 | `go/logclient` | Go client that sends events to Grafana and PostHog | `Logger/client` |
-| `go/authclient` | Go client and middleware that ask Auth about a session | new |
+| `go/authclient` | Shared per-app GitHub sign-in, sessions, and role middleware | new |
 | `infra` | Edge Nginx, cloudflared, Postgres | `Server` |
 
 The old repositories are frozen. Code comments and app ids still use some old
@@ -102,52 +100,42 @@ repository. Do not add a `status` app, edge hostname, or redirect here.
 
 | App | Frontend | API |
 |---|---|---|
-| `auth` | `5173` | `8080` |
 | `exogui` | `5174` | `8081` |
-| `calendar` | `5176` | `8083` |
 | `biotron` | `5177` | n/a |
 | `sprinter` | `5178` | `8084` |
 
-- Auth's `8080` is fixed. The GitHub OAuth callback is registered against it.
 - `5175` and `8082` were Status's. Leave them unused.
 - Move any other host port only by updating this table, the README, and every
   app that names the port, in one change.
 - Only host ports follow this table. Every container listens on `8080`
   inside Docker. Services reach each other by network alias, such as
-  `http://oauth-manager:8080` and `http://calendar-api:8080`.
+  `http://sprinter:8080`.
 - The `18080`-`18084` proxy ports are retired. Do not bring them back.
 - CORS allow-lists must name both the `localhost` and the `127.0.0.1` form of
   each port. Browsers treat them as different origins.
 
 ## Authentication
 
-- Auth is the only service that creates a session. It sets one `HttpOnly`
-  session cookie.
-- The other backends keep no session. Each one forwards the request's `Cookie`
-  header to Auth, and Auth answers whether that session holds the permission.
-  They all do it through `go/authclient`; do not hand-roll another client.
-- On a deployment, set `COOKIE_DOMAIN` to the parent domain, such as
-  `.biotron.ca`, so the browser sends the cookie to every app hostname. Leave
-  it blank on localhost. Auth refuses to start with a cookie domain and
-  `COOKIE_SECURE=false`.
-- Known trade-off, accepted for now: one cookie reaches every subdomain, so a
-  flaw in one app can expose the session for all of them. A move to per-app
-  sessions is its own project across three backends. Do not start it as side
-  work.
-- A backend that cannot reach Auth answers 503. It fails closed, never open.
-- App ids and permissions: `exo-gui` has `live`, `historical`, and `commands`.
-  `calendar` has `write`. `sprinter` has an admin check.
-- New tools register as apps in Auth. Do not build a separate sign-in.
-- Frontends get the session from `@biotron/style`: `SessionProvider`,
-  `useSession`, `RequireAuth`, `SignInScreen`, `AccessDenied`, and
-  `AccountControls`. Do not write another session check. Calendar stays
-  public and gates only its editing on `can('write')`. The site is public
-  and must not mount the provider.
-- A signed-in Exo member with none of `live`, `historical`, or `commands`
-  sees Access denied, not the app. Guests still get in.
-- Only Exo has a daily guest key. Guests may use Live and Historical, never
-  Commands.
-- Day boundaries and guest-key rotation use `America/Toronto`.
+- ExoGUI and Sprinter each own their GitHub sign-in callback, logout handler,
+  and host-only session cookie through `go/authclient.NewFromEnv`. There is no
+  Auth service, user database, custom grants, manager role, or guest key.
+- Active `BioTronDesignTeam` members and owners can view ExoGUI. Only owners
+  (GitHub membership role `admin`) can send commands or administer Sprinter.
+  A pending invitation, outside collaborator, or unknown role grants nothing.
+- Every protected request verifies GitHub membership by immutable GitHub ID.
+  Do not put trusted permissions in cookies, cache owner authorization, or
+  fail open on a GitHub outage. Errors return 503; absent sessions 401;
+  insufficient roles 403. Wrap entire route prefixes.
+- Each app uses a separate signing key, cookie name and JWT issuer. Cookies
+  are HttpOnly, SameSite=Lax, host-only, and Secure in deployment, with the
+  `__Host-` prefix. Secure=false is allowed only on explicit localhost URLs.
+- OAuth uses signed, expiring state and PKCE. Redirect only to the configured
+  frontend, never a browser-provided URL. GitHub tokens stay server-side.
+- Frontends use the shared SessionProvider against their own `/v1/auth/status`.
+  Biotron stays public. Sign-out ends only this browser's session in this app;
+  cookies expire after eight hours. Rotating an app's signing key ends all its
+  sessions. Removing/demoting someone in GitHub affects their next request.
+- See `go/authclient/README.md` for GitHub App permissions and configuration.
 
 ## Theme and brand
 
@@ -164,35 +152,16 @@ repository. Do not add a `status` app, edge hostname, or redirect here.
   two labels of the hostname, such as `uwbiotron.ca`, so every tool shows the
   same theme; on localhost and IP addresses it is host-only. It holds no
   secret.
-- The four tool frontends keep the full theme bootstrap script inline in
+- The three app frontends keep the full theme bootstrap script inline in
   `index.html`, before React loads. It stops a white flash on page load. Do
   not move it into React or into `@biotron/style`.
-- Sign-in screens stay short: the logo and the product name. Exo keeps its
-  Daily guest key option.
+- Sign-in screens stay short: the logo and the product name. Both tools use GitHub sign-in.
 
 ## Wording
 
-Every user-facing word about signing in, roles, and permissions lives in
-`authStrings` in `packages/style/src/auth/strings.ts`. Use it rather than
-writing the words again, and keep docs that quote the UI in step.
-
-| Say | Never say |
-|---|---|
-| Sign in, Sign in with GitHub, Sign out, Last sign-in | Log in, login, logout |
-| Superuser, Manager, Member, Guest | staff, administrator, admin (as a role) |
-| permission (the thing); grant, revoke (the actions) | access as a noun, except "Access denied" |
-| Daily guest key | daily key, product key |
-| Ask a manager. | Contact an administrator, ask in Auth |
-| Exo GUI | Exo Telemetry |
-
-- A role suffix shows one role, highest first: `@login · Superuser`. A ban
-  follows it: `@login · Manager · Banned`.
-- Staff (manager or superuser) is a code identifier only, as in `is_staff`
-  and `RequireStaff`.
-- A manager change applies on the person's next request. It never signs
-  them out. A ban refuses their next request everywhere.
-- Show friendly shared messages for refusals (`friendlyError`), never the
-  raw reason a backend sends, such as `permission required`.
+Use Sign in, Sign out, Owner and Member. Owners are GitHub organization owners,
+not repository administrators or team maintainers. Shared authentication copy
+lives in `packages/style/src/auth/strings.ts`.
 
 ## Logging
 
@@ -212,9 +181,9 @@ writing the words again, and keep docs that quote the UI in step.
 
 - **Prisma stays on `6.19.3`, exact.** Prisma 7 removes `url` from the schema
   datasource block. Adopting it needs a `prisma.config.ts` and a driver adapter
-  for all three schema-owning apps. The one Prisma CLI lives in
+  for the remaining Sprinter schema. The one Prisma CLI lives in
   `infra/migrate`. Treat it as a planned migration, not a bump.
-- **Nginx is the stable line, `1.30.x`, everywhere**: the five frontends and
+- **Nginx is the stable line, `1.30.x`, everywhere**: the three frontends and
   the edge run one version, and an odd (mainline) minor is not used.
   `scripts/check-images` fails on two versions.
 - **The Go APIs run on distroless static**, which has no shell and no
@@ -236,7 +205,7 @@ writing the words again, and keep docs that quote the UI in step.
   `base-uri 'none'`, `object-src 'none'`, `form-action 'self'`.
 - The resource-loading CSP is enforced too (`infra/nginx/sites/csp.template`).
   Its `script-src` allows same-origin bundles and one SHA-256 hash, which
-  covers the inline theme bootstrap because all four copies are
+  covers the inline theme bootstrap because all three copies are
   byte-identical. Keep them identical. An edit to the bootstrap needs the new
   hash in the template in the same change; `infra/tests` fails until it is
   there. Browsers report violations to `/_edge/csp-report`, which the edge
@@ -266,12 +235,11 @@ writing the words again, and keep docs that quote the UI in step.
   `haimekena`. Nothing is shared between the hosts.
 - One edge per host: the `biotron-edge` project. Its Nginx joins every
   instance's network and reaches apps by instance-qualified aliases such as
-  `prod-oauth-manager`. It is the only container on more than one network.
+  `prod-sprinter`. It is the only container on more than one network.
 - Each app connects to Postgres as its own role, `<app>_app`, with data rights
   in its own schema only. Only migrations use the owner. Never give an app the
   owner's URL in a deployment; see `infra/README.md`.
-- One app per hostname: `www`, `calendar`, `auth`, `exogui`, and
-  `sprinter`. `status` is not an edge hostname: Cloudflare redirects it to
+- One app per hostname: `www`, `exogui`, and `sprinter`. `status` is not an edge hostname: Cloudflare redirects it to
   Atlassian Statuspage. `infra/nginx` is the source of truth. Within a
   hostname, `/` goes to the frontend and `/api/` to the backend.
 - Staging uses `uwbiotron.dev` and its app subdomains. Production uses
@@ -289,35 +257,23 @@ writing the words again, and keep docs that quote the UI in step.
 
 ## Calendar
 
-- One calendar system and one source of truth. The site's calendar view and
-  the calendar app read the same API. Do not copy event data or business logic
-  into the site.
-- The site shows a small view with links to open the full calendar and to
-  subscribe. The calendar app owns full browsing and subscription. Avoid an
-  iframe.
-- Subscription URLs stay stable and do not depend on either frontend.
-- Feeds are exact: one for the team, one per project, one per subteam, and an
-  explicit All Events feed. A child feed never inherits parent events, so
-  several subscriptions never duplicate an event.
-- One scope tree: the team root, projects under it, subteams under projects.
-  A scope can be hard-deleted only when it is an empty leaf with no event
-  history. Archiving keeps records and feed contents. An archived parent hides
-  its children from the active public JSON views.
-- Cancel and delete are different on purpose. Cancel keeps the event in every
-  feed, marked as off, so subscribers are told. Delete removes it for good and
-  tells nobody; it is for test events and mistakes. An editor can delete an
-  event in any state. A project or subteam can still be deleted only when it
-  has no events and no children, so delete its events first.
-- A weekly series always has an inclusive end date. There is no pause and
-  resume; create a new series for the next term. Edit or cancel one occurrence
-  by its original local start time, and keep cancellation records so
-  subscribers reconcile.
-- Store and expand recurrence as `America/Toronto` wall-clock time, so a
-  meeting keeps its local hour across daylight-saving changes.
-- PostgreSQL is the source of truth. Do not add a Redis cache until measured
-  load justifies it.
-- Keep every URL environment-driven. Public reads need no sign-in. Every editor
-  mutation needs a server-verified `calendar/write` permission from Auth.
+- Google Calendar is the only calendar source. Edit events and sharing in
+  Google Calendar; do not restore a Calendar app or database schema.
+- Biotron's `/calendar` embeds a public calendar using
+  `VITE_GOOGLE_CALENDAR_ID`, with open/subscribe links. A blank ID shows a
+  clear unavailable message. Do not ship the backend API key in a VITE value.
+- Sprinter reads the public Google Calendar API using `GOOGLE_CALENDAR_ID`
+  and server-only `GOOGLE_CALENDAR_API_KEY`. The API key is restricted to the
+  Calendar API; no Google write permission or service-account key is needed.
+- Let Google expand recurring events. Follow every result page, preserve
+  original-start identity and all-day dates in America/Toronto, and use
+  Google's event ID and sequence for announcement tracking.
+- A failed or partial fetch is unknown, never an empty calendar. Verify
+  vanished events with events.get before announcing a cancellation. Moved
+  events still exist; permission/rate-limit errors must not delete seen rows.
+- The configured team calendar has a stable local UUID in Sprinter's
+  automation tables. Recreate old automations: retired Calendar scope UUIDs
+  must not silently map onto the new source.
 
 ## Public site
 

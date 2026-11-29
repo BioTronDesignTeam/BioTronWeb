@@ -6,8 +6,8 @@ and Three.js, served by Nginx. There is no backend and no database.
 The pages are Projects, Sponsors, Calendar, and How to join. `/projects`
 lists the current projects, then the past ones; `/past-projects` redirects
 to `/projects#past`. Each project has a detail page with a 3D viewer.
-`/calendar` shows the next public events from the Calendar API and links to
-the Calendar app.
+`/calendar` embeds the public Google Calendar and provides open/subscribe links.
+Set `VITE_GOOGLE_CALENDAR_ID`; a blank value shows a clear unavailable message.
 
 The homepage is a scroll-driven tour of a Three.js workshop room. The camera
 stops at the About board, EXO, EMG Fabric, and e-NABLE, and a panel shows
@@ -47,16 +47,15 @@ Start the site from the monorepo root:
 cp infra/.env.example infra/.env
 cp apps/biotron/.env.example apps/biotron/.env
 ./launch infra
-./launch web --build --no-calendar --no-auth --no-exogui --no-sprinter
+./launch web --build --no-exogui --no-sprinter
 ```
 
 `./launch web --build` starts every app instead. `./launch` reads each
 app's `.env`; plain `docker compose` from the root does not.
 
 The site is at http://localhost:5177, bound to `127.0.0.1`. The image builds
-from the repository root so that it can see `packages/style`. The Calendar
-page needs `calendar-api` on 8083 and `calendar-web` on 5176. Without them
-the page shows its unavailable state; the rest of the site works.
+from the repository root so that it can see `packages/style`. The calendar
+page shows its unavailable state until a public Google Calendar ID is set.
 
 ## Develop
 
@@ -84,14 +83,9 @@ One file, `apps/biotron/.env`, feeds Compose and Vite. `vite.config.ts` sets
 `envDir` one folder up so that the dev server reads it too.
 
 - `WEB_PORT` is the host port of `biotron-web`. Default `5177`.
-- `VITE_CALENDAR_API_URL` is the Calendar API. The Calendar page fetches
-  `/v1/events/upcoming?limit=5&days=42` from it, without credentials.
-  Default `http://localhost:8083`.
-- `VITE_CALENDAR_URL` is the Calendar app. The "Open full calendar" link
-  goes there, and "Subscribe" goes to `?subscribe=1` there, which opens the
-  subscribe panel. Default `http://localhost:5176`.
+- `VITE_GOOGLE_CALENDAR_ID` identifies the public team calendar to embed.
 
-The two `VITE_` values are compiled into the bundle. Compose passes them as
+The calendar ID is compiled into the bundle. Compose passes it as a
 build arguments, so a change needs a rebuild.
 
 ## Design
