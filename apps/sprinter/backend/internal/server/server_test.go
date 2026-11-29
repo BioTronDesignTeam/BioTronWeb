@@ -473,7 +473,7 @@ func TestRequestEventsCarryActorAndCause(t *testing.T) {
 		authAnswering(t, http.StatusInternalServerError), events, nil)}
 	down.do(http.MethodGet, "/v1/auth/status", "", withCookie(nil))
 	event = wait("/v1/auth/status")
-	if event.Level != "error" || event.Payload["error"] != "auth /v1/session returned HTTP 500" {
+	if event.Level != "error" || event.Payload["error"] != "GitHub unavailable" {
 		t.Fatalf("event = %+v", event)
 	}
 }

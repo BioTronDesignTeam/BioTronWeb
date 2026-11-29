@@ -31,7 +31,7 @@ describe('UserMenu', () => {
     screen.getByRole('button', { name: authStrings.signOut }).focus();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('button', { name: authStrings.signOut })).toBeNull();
+    expect(screen.queryByRole('button', { name: authStrings.signOutEverywhere })).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 
@@ -70,9 +70,7 @@ function signedIn(operator: SessionOperator, overrides: Partial<SessionValue> = 
     notice: null,
     dismissNotice: vi.fn(),
     login: vi.fn(),
-    loginGuest: vi.fn(async () => false),
     logout: vi.fn(async () => undefined),
-    logoutEverywhere: vi.fn(async () => undefined),
     refresh: vi.fn(async () => undefined),
     expire: vi.fn(),
     ...overrides,
@@ -91,37 +89,37 @@ function controls(value: SessionValue, onSignedOut = vi.fn()) {
 }
 
 describe('AccountControls', () => {
-  it('signs a member out everywhere from the menu', async () => {
+  it('signs a member out of this app from the menu', async () => {
     const value = signedIn(member);
     const onSignedOut = controls(value);
     openMenu();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: authStrings.signOutEverywhere }));
+      fireEvent.click(screen.getByRole('button', { name: authStrings.signOut }));
     });
-    expect(value.logoutEverywhere).toHaveBeenCalledTimes(1);
-    expect(value.logout).not.toHaveBeenCalled();
+    expect(value.logout).toHaveBeenCalledTimes(1);
+
     expect(onSignedOut).toHaveBeenCalledTimes(1);
   });
 
-  it('does not offer Sign out everywhere to a guest', () => {
-    controls(signedIn({ ...member, is_guest: true, guest_app_id: 'exo-gui' }));
+  it('does not offer global sign-out to an owner', () => {
+    controls(signedIn({ ...member, is_owner: true }));
     openMenu();
     expect(screen.getByRole('button', { name: authStrings.signOut })).toBeTruthy();
     expect(screen.queryByRole('button', { name: authStrings.signOutEverywhere })).toBeNull();
   });
 
-  it('says so when signing out everywhere fails', async () => {
+  it('says so when signing out fails', async () => {
     const value = signedIn(member, {
-      logoutEverywhere: vi.fn(async () => {
-        throw new Error(authStrings.signOutEverywhereFailed);
+      logout: vi.fn(async () => {
+        throw new Error(authStrings.signOutFailed);
       }),
     });
     const onSignedOut = controls(value);
     openMenu();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: authStrings.signOutEverywhere }));
+      fireEvent.click(screen.getByRole('button', { name: authStrings.signOut }));
     });
-    expect(screen.getByRole('alert').textContent).toContain(authStrings.signOutEverywhereFailed);
+    expect(screen.getByRole('alert').textContent).toContain(authStrings.signOutFailed);
     expect(onSignedOut).not.toHaveBeenCalled();
   });
 });

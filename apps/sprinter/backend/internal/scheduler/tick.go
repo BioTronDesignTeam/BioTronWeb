@@ -162,7 +162,10 @@ func (s *Scheduler) detectCancellations(ctx context.Context, automation store.Au
 			})
 			return errCalendarFetch
 		}
-		status := index.Status(seen.UID, seen.RecurrenceIDLocal)
+		status, err := index.Lookup(ctx, seen.UID, seen.RecurrenceIDLocal)
+		if err != nil {
+			return fmt.Errorf("verify vanished event: %w", err)
+		}
 		s.emit(logclient.Info, "Occurrence vanished", map[string]any{
 			"automation_id": automation.ID, "uid": seen.UID,
 			"recurrence_id_local": seen.RecurrenceIDLocal, "status": status.String(),

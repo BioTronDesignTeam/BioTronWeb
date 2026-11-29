@@ -18,7 +18,6 @@ import (
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/discord"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/model"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/model/gemini"
-	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/readstore"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/scheduler"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/server"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/store"
@@ -64,28 +63,18 @@ func run() error {
 		}
 	}()
 
+	authClient, err := authclient.NewFromEnv(server.AppID, cfg.FrontendURL)
+	if err != nil {
+		return fmt.Errorf("configure sign-in: %w", err)
+	}
+
 	sprinterStore, err := connectStore(cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("connect database: %w", err)
 	}
 	defer sprinterStore.Close()
 
-	// The read pool is optional. Without it the two SQL tools are left out and
-	// the bot answers from the two public endpoints, which is better than
-	// refusing to start over a tool nobody may have asked for yet.
-	var reader *readstore.Store
-	if cfg.ReadEnabled() {
-		reader, err = readstore.New(context.Background(), cfg.ReadDatabaseURL)
-		if err != nil {
-			events.LogAsync(logclient.Error, "Read pool failed", map[string]any{"error": err.Error()})
-			return fmt.Errorf("connect read database: %w", err)
-		}
-		defer reader.Close()
-	} else {
-		events.LogAsync(logclient.Warning, "Read database unset", nil)
-	}
-
-	modelName, runner, answering, err := buildRunner(cfg, reader, events)
+	modelName, runner, answering, err := buildRunner(cfg, events)
 	if err != nil {
 		return err
 	}
@@ -130,7 +119,7 @@ func run() error {
 		}
 		sched := scheduler.New(scheduler.Deps{
 			Store:    sprinterStore,
-			Calendar: calendar.NewClient(cfg.CalendarURL, location),
+			Calendar: calendar.NewGoogleClient(cfg.GoogleCalendarID, cfg.GoogleCalendarAPIKey, location),
 			Discord:  scheduler.NewDiscordSession(bot.Session()),
 			Model:    answering,
 			Events:   events,
@@ -159,7 +148,6 @@ func run() error {
 		})
 	}
 
-	authClient := authclient.New(cfg.OAuthManagerURL, server.AppID)
 	httpServer := &http.Server{
 		Addr:    ":" + cfg.Port,
 		Handler: server.New(cfg, sprinterStore, authClient, events, bot.Connected),
@@ -203,7 +191,7 @@ func run() error {
 // row, and hands the bare model to the scheduler for nudge drafts. Without a key the echo runner stands in, and the warning
 // says so: an operator reading the log must be able to tell "the model is
 // broken" from "there is no model".
-func buildRunner(cfg config.Config, reader *readstore.Store, events *logclient.Client) (string, discord.Runner, model.Model, error) {
+func buildRunner(cfg config.Config, events *logclient.Client) (string, discord.Runner, model.Model, error) {
 	if !cfg.ModelEnabled() {
 		events.LogAsync(logclient.Warning, "Model unset", nil)
 		log.Println("warning: GEMINI_API_KEY unset — every answer is an echo")
@@ -214,13 +202,11 @@ func buildRunner(cfg config.Config, reader *readstore.Store, events *logclient.C
 		events.LogAsync(logclient.Error, "Model unavailable", map[string]any{"error": err.Error()})
 		return "", nil, nil, fmt.Errorf("build model: %w", err)
 	}
-	// A nil reader is passed on purpose: tools.All leaves out the SQL tool
-	// rather than building one with nothing to read.
-	var source tools.Reader
-	if reader != nil {
-		source = reader
+	location, err := time.LoadLocation("America/Toronto")
+	if err != nil {
+		return "", nil, nil, err
 	}
-	available := tools.All(source, cfg.CalendarURL)
+	available := tools.All(calendar.NewGoogleClient(cfg.GoogleCalendarID, cfg.GoogleCalendarAPIKey, location))
 	loop := agent.New(answering, available, agent.Options{Timeout: cfg.AgentTimeout})
 	names := make([]string, 0, len(available))
 	for _, tool := range available {

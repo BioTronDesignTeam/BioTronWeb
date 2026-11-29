@@ -41,10 +41,6 @@ jobs:
           - { arch: arm64, runner: ubuntu-24.04-arm }
         image:
           - { name: biotron-web, context: ., dockerfile: apps/biotron/frontend/Dockerfile }
-          - { name: calendar-web, context: ., dockerfile: apps/calendar/frontend/Dockerfile }
-          - { name: calendar-api, context: ., dockerfile: apps/calendar/backend/Dockerfile }
-          - { name: auth-web, context: ., dockerfile: apps/auth/frontend/Dockerfile }
-          - { name: auth-api, context: ., dockerfile: apps/auth/backend/Dockerfile }
           - { name: exogui-web, context: ., dockerfile: apps/exogui/frontend/Dockerfile }
           - { name: exogui-api, context: ., dockerfile: apps/exogui/backend/Dockerfile }
           - { name: sprinter-web, context: ., dockerfile: apps/sprinter/frontend/Dockerfile }
@@ -77,11 +73,9 @@ jobs:
           outputs: type=image,name=${{ env.REPOSITORY }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
             VITE_SITE_URL=https://__BASE_DOMAIN__
-            VITE_CALENDAR_API_URL=https://calendar.__BASE_DOMAIN__/api
             VITE_API_BASE=/api
             VITE_API_URL=/api
-            VITE_AUTH_URL=https://auth.__BASE_DOMAIN__/api
-            VITE_CALENDAR_URL=${{ matrix.image.name == 'sprinter-web' && 'https://calendar.__BASE_DOMAIN__/api' || 'https://calendar.__BASE_DOMAIN__' }}
+            VITE_GOOGLE_CALENDAR_ID=${{ vars.GOOGLE_CALENDAR_ID }}
       # On the image's own architecture: production runs the arm64 one.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         if: steps.existing.outputs.exists == 'false'
@@ -117,7 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [biotron-web, calendar-web, calendar-api, auth-web, auth-api, exogui-web, exogui-api,
+        image: [biotron-web, exogui-web, exogui-api,
                 sprinter-web, sprinter-bot, migrate, edge-nginx]
     env:
       REPOSITORY: ghcr.io/biotrondesignteam/${{ matrix.image }}

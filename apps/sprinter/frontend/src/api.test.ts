@@ -1,6 +1,6 @@
 import { authStrings } from '@biotron/style';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { API_URL, CALENDAR_URL, setUnauthorizedHandler, sprinterApi } from './api';
+import { API_URL, setUnauthorizedHandler, sprinterApi } from './api';
 
 type Call = [string, RequestInit];
 
@@ -20,12 +20,12 @@ afterEach(() => {
 });
 
 describe('sprinter request', () => {
-  it('reads Calendar scopes publicly, without the cookie or the CSRF header', async () => {
+  it('reads configured calendars through the owner-protected API', async () => {
     const call = answer(200, []);
     await sprinterApi.scopes();
     const [url, init] = call();
-    expect(url).toBe(`${CALENDAR_URL}/v1/scopes`);
-    expect(init.credentials).toBe('omit');
+    expect(url).toBe(`${API_URL}/v1/admin/calendars`);
+    expect(init.credentials).toBe('include');
     expect(new Headers(init.headers).has('X-Requested-With')).toBe(false);
   });
 

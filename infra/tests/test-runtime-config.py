@@ -13,14 +13,12 @@ import unittest
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-APPS = ('auth', 'calendar', 'exogui', 'biotron', 'sprinter')
+APPS = ('exogui', 'biotron', 'sprinter')
 # The apps that own a database schema, each with its own DATABASE_URL.
-DATABASE_APPS = ('auth', 'calendar', 'sprinter')
+DATABASE_APPS = ('sprinter',)
 # Each app role's password, and every database password an instance needs.
 ROLE_PASSWORDS = {f'{app.upper()}_DB_PASSWORD': f'pw-{app}' for app in DATABASE_APPS}
-DATABASE_PASSWORDS = dict(POSTGRES_PASSWORD='fixture-db', SPRINTER_READER_PASSWORD='fixture-reader',
-                          AUTH_DB_PASSWORD='fixture-auth', CALENDAR_DB_PASSWORD='fixture-calendar',
-                          SPRINTER_DB_PASSWORD='fixture-sprinter')
+DATABASE_PASSWORDS = dict(POSTGRES_PASSWORD='fixture-db', SPRINTER_DB_PASSWORD='fixture-sprinter')
 
 
 def database_url_parts(url):
@@ -65,23 +63,23 @@ class RuntimeConfigTests(unittest.TestCase):
         self.env.update(DATABASE_PASSWORDS)
 
     def test_no_env_files_required_to_parse_or_stop_web(self):
-        self.assertEqual(len(self.config()['services']), 14)
+        self.assertEqual(len(self.config()['services']), 8)
         self.run_command('./launch', 'stop', 'web', '--runtime', '--dry-run')
 
     def test_database_and_public_config_are_isolated(self):
         self.secrets()
-        self.env.update(AUTH_FRONTEND_URL='https://auth.example.test',
+        self.env.update(EXOGUI_FRONTEND_URL='https://exogui.example.test',
                         SPRINTER_FRONTEND_URL='https://sprinter.example.test',
-                        AUTH_WEB_PORT='15173', SPRINTER_WEB_PORT='15178')
+                        EXOGUI_WEB_PORT='15173', SPRINTER_WEB_PORT='15178')
         services = self.config()['services']
         for app in DATABASE_APPS:
             self.assertEqual(services[f'{app}-migrate']['environment']['DATABASE_URL'],
                              f'fixture-{app}')
-        self.assertEqual(services['auth-api']['environment']['FRONTEND_URL'],
-                         'https://auth.example.test')
+        self.assertEqual(services['exogui-api']['environment']['FRONTEND_URL'],
+                         'https://exogui.example.test')
         self.assertEqual(services['sprinter-bot']['environment']['FRONTEND_URL'],
                          'https://sprinter.example.test')
-        self.assertEqual(services['auth-web']['ports'][0]['published'], '15173')
+        self.assertEqual(services['exogui-web']['ports'][0]['published'], '15173')
         self.assertEqual(services['sprinter-web']['ports'][0]['published'], '15178')
 
     def test_every_frontend_and_postgres_has_a_health_check(self):
@@ -92,24 +90,16 @@ class RuntimeConfigTests(unittest.TestCase):
             if name.endswith('-web') or name == 'postgres':
                 self.assertIn('healthcheck', service, name)
 
-    def test_calendar_lets_local_sprinter_read_its_scopes(self):
-        origins = self.config()['services']['calendar-api']['environment']['CORS_ORIGINS']
-        for origin in ('http://localhost:5178', 'http://127.0.0.1:5178'):
-            self.assertIn(origin, origins.split(','))
-        example = (ROOT / 'apps/calendar/.env.example').read_text()
-        line = next(line for line in example.splitlines() if line.startswith('CORS_ORIGINS='))
-        self.assertEqual(line.split('=', 1)[1], origins)
-
     def test_launch_accepts_injected_values(self):
         self.secrets()
         result = self.run_command('./launch', 'web', '--runtime', '--dry-run')
-        self.assertIn('auth-migrate', result.stdout)
+        self.assertIn('sprinter-migrate', result.stdout)
         self.assertNotIn('fixture-', result.stdout)
 
     def test_launch_fails_for_missing_selected_credentials(self):
         self.run_command('./launch', 'web', '--runtime', '--dry-run', success=False)
         self.secrets()
-        del self.env['CALENDAR_DATABASE_URL']
+        del self.env['SPRINTER_DATABASE_URL']
         self.run_command('./launch', 'web', '--runtime', '--dry-run', success=False)
 
     def test_every_app_migrates_through_the_one_migrate_image(self):
@@ -181,15 +171,15 @@ class RuntimeConfigTests(unittest.TestCase):
         args = [f'--no-{app}' for app in APPS if app != 'biotron']
         result = self.run_command('./launch', 'web', '--runtime', '--dry-run', *args)
         self.assertIn('biotron-web', result.stdout)
-        self.assertNotIn('auth-api', result.stdout)
+        self.assertNotIn('sprinter-bot', result.stdout)
 
     def test_local_files_work_and_runtime_ignores_them(self):
-        (self.root / 'apps/auth/.env').write_text('DATABASE_URL=fixture-local\n')
-        args = [f'--no-{app}' for app in APPS if app != 'auth']
+        (self.root / 'apps/sprinter/.env').write_text('DATABASE_URL=fixture-local\n')
+        args = [f'--no-{app}' for app in APPS if app != 'sprinter']
         self.run_command('./launch', 'web', '--dry-run', *args)
         self.run_command('./launch', 'web', '--runtime', '--dry-run', *args,
                          success=False)
-        self.env['AUTH_DATABASE_URL'] = 'fixture-injected'
+        self.env['SPRINTER_DATABASE_URL'] = 'fixture-injected'
         self.run_command('./launch', 'web', '--runtime', '--dry-run', *args)
 
     def test_edge_uses_environment_backed_tunnel_secret(self):
@@ -233,10 +223,9 @@ class RuntimeConfigTests(unittest.TestCase):
             if address:
                 self.env['BIOTRON_EDGE_ADDRESS'] = address
             services = self.config()['services']
-            for service in ('auth-api',):
-                self.assertEqual(services[service]['environment']['TRUSTED_PROXIES'],
-                                 f'127.0.0.1,::1,{address or "10.213.0.2"}')
-        for path in ('apps/auth/docker-compose.yml', 'apps/auth/.env.example'):
+            for service in ('sprinter-bot',):
+                self.assertNotIn('TRUSTED_PROXIES', services[service]['environment'])
+        for path in ('apps/exogui/docker-compose.yml', 'apps/sprinter/.env.example'):
             self.assertNotIn('172.16.0.0/12', (ROOT / path).read_text(), path)
         self.env['EDGE_SITES'] = 'prod=example.test'
         edge = self.config('-f', 'infra/edge/docker-compose.yml', '--env-file', '/dev/null')
@@ -244,8 +233,7 @@ class RuntimeConfigTests(unittest.TestCase):
         self.assertEqual(edge['services']['nginx']['environment']['EDGE_SUBNET'], '10.213.255.0/29')
 
     def test_apps_carry_instance_qualified_aliases_for_the_edge(self):
-        edge_targets = {'biotron-web', 'calendar-api', 'calendar-web', 'oauth-manager',
-                        'oauth-web', 'exogui-api', 'exogui-web', 'sprinter', 'sprinter-web'}
+        edge_targets = {'biotron-web', 'exogui-api', 'exogui-web', 'sprinter', 'sprinter-web'}
         for instance in (None, 'staging'):
             if instance:
                 self.env['BIOTRON_INSTANCE'] = instance
@@ -342,19 +330,19 @@ class RuntimeConfigTests(unittest.TestCase):
         self.run_command('./launch', 'infra', '--runtime', '--dry-run')
 
     def test_migrations_run_as_the_owner_after_the_roles(self):
-        self.env.update(AUTH_DATABASE_URL='fixture-app', AUTH_MIGRATE_DATABASE_URL='fixture-owner')
+        self.env.update(SPRINTER_DATABASE_URL='fixture-app', SPRINTER_MIGRATE_DATABASE_URL='fixture-owner')
         services = self.config()['services']
-        self.assertEqual(services['auth-migrate']['environment']['DATABASE_URL'], 'fixture-owner')
-        self.assertEqual(services['auth-api']['environment']['DATABASE_URL'], 'fixture-app')
+        self.assertEqual(services['sprinter-migrate']['environment']['DATABASE_URL'], 'fixture-owner')
+        self.assertEqual(services['sprinter-bot']['environment']['DATABASE_URL'], 'fixture-app')
         for app in DATABASE_APPS:
             self.assertEqual(services[f'{app}-migrate']['depends_on']['postgres-roles']['condition'],
                              'service_completed_successfully')
         self.assertEqual(services['postgres-roles']['depends_on']['postgres']['condition'],
                          'service_healthy')
         # Without a separate owner URL, a laptop's single DATABASE_URL serves both.
-        del self.env['AUTH_MIGRATE_DATABASE_URL']
+        del self.env['SPRINTER_MIGRATE_DATABASE_URL']
         services = self.config()['services']
-        self.assertEqual(services['auth-migrate']['environment']['DATABASE_URL'], 'fixture-app')
+        self.assertEqual(services['sprinter-migrate']['environment']['DATABASE_URL'], 'fixture-app')
 
     def test_infisical_is_independent_and_loopback_only(self):
         self.env.update(ENCRYPTION_KEY='fixture-key', AUTH_SECRET='fixture-auth',
@@ -384,28 +372,12 @@ class RuntimeConfigTests(unittest.TestCase):
         result = self.run_command('bash', 'deploy/instance-defaults.sh', 'env')
         return dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
 
-    def test_instance_defaults_derive_settings_from_the_domain_and_passwords(self):
-        env = self.instance_defaults(**ROLE_PASSWORDS, BASE_DOMAIN='example.test',
-                                     POSTGRES_PASSWORD='abc123', SPRINTER_READER_PASSWORD='def456')
-        # Each API connects as its own role; its migrations run as the owner.
-        for app, schema in (('auth', 'oauth'), ('calendar', 'calendar'), ('sprinter', 'sprinter')):
-            self.assertEqual(database_url_parts(env[f'{app.upper()}_DATABASE_URL']),
-                             ('postgresql', f'{app}_app', f'pw-{app}', 'postgres:5432', '/biotron',
-                              f'schema={schema}'))
-            self.assertEqual(database_url_parts(env[f'{app.upper()}_MIGRATE_DATABASE_URL']),
-                             ('postgresql', 'biotron', 'abc123', 'postgres:5432', '/biotron',
-                              f'schema={schema}'))
-        self.assertEqual(database_url_parts(env['SPRINTER_READ_DATABASE_URL']),
-                         ('postgresql', 'sprinter_reader', 'def456', 'postgres:5432', '/biotron', ''))
-        self.assertEqual(env['AUTH_OAUTH_CALLBACK_URL'],
-                         'https://auth.example.test/api/auth/github/callback')
-        self.assertEqual(env['AUTH_COOKIE_DOMAIN'], '.example.test')
-        self.assertEqual(env['CALENDAR_SITE_URL'], 'https://example.test')
-        # Sprinter's admin page reads Calendar's scope list from its own origin.
-        self.assertIn('https://sprinter.example.test', env['CALENDAR_CORS_ORIGINS'].split(','))
-        # A value Infisical sets wins over the derived one.
-        env = self.instance_defaults(AUTH_FRONTEND_URL='https://login.example.test')
-        self.assertEqual(env['AUTH_FRONTEND_URL'], 'https://login.example.test')
+    def test_instance_defaults_derive_independent_auth_callbacks(self):
+        env = self.instance_defaults(**ROLE_PASSWORDS, BASE_DOMAIN='example.test', POSTGRES_PASSWORD='abc123')
+        self.assertEqual(env['EXOGUI_OAUTH_CALLBACK_URL'], 'https://exogui.example.test/api/auth/github/callback')
+        self.assertEqual(env['SPRINTER_OAUTH_CALLBACK_URL'], 'https://sprinter.example.test/api/auth/github/callback')
+        self.assertEqual(env['EXOGUI_COOKIE_SECURE'], 'true')
+        self.assertNotIn('AUTH_COOKIE_DOMAIN', env)
 
     def test_instance_defaults_reject_missing_or_unsafe_values(self):
         self.run_command('bash', 'deploy/instance-defaults.sh', 'true', success=False)
@@ -415,7 +387,7 @@ class RuntimeConfigTests(unittest.TestCase):
         self.run_command('bash', 'deploy/instance-defaults.sh', 'true', success=False)
         self.env.update(ROLE_PASSWORDS)
         self.run_command('bash', 'deploy/instance-defaults.sh', 'true')
-        self.env.update(AUTH_DB_PASSWORD='a@b')
+        self.env.update(SPRINTER_DB_PASSWORD='a@b')
         self.run_command('bash', 'deploy/instance-defaults.sh', 'true', success=False)
         self.env.update(ROLE_PASSWORDS, POSTGRES_PASSWORD='a@b')
         self.run_command('bash', 'deploy/instance-defaults.sh', 'true', success=False)
@@ -541,35 +513,35 @@ sleep() { :; }
 
     def test_wait_healthy_accepts_ready_containers(self):
         self.containers(
-            ('a1', 'auth-migrate', 'exited', 'none', '0', 'no', '0', self.OLD),
-            ('a2', 'auth-api', 'running', 'none', '0', 'unless-stopped', '3', self.OLD),
-            ('a3', 'auth-web', 'running', 'healthy', '0', 'unless-stopped', '0', self.OLD))
+            ('a1', 'sprinter-migrate', 'exited', 'none', '0', 'no', '0', self.OLD),
+            ('a2', 'sprinter-bot', 'running', 'none', '0', 'unless-stopped', '3', self.OLD),
+            ('a3', 'sprinter-web', 'running', 'healthy', '0', 'unless-stopped', '0', self.OLD))
         result = self.bash('stable_seconds=0; wait_healthy biotron-staging')
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_a_failed_migration_ends_the_wait_and_keeps_its_logs_private(self):
         self.containers(
-            ('a1', 'auth-migrate', 'exited', 'none', '1', 'no', '0', self.OLD),
-            ('a2', 'auth-api', 'created', 'none', '0', 'unless-stopped', '0', self.OLD))
+            ('a1', 'sprinter-migrate', 'exited', 'none', '1', 'no', '0', self.OLD),
+            ('a2', 'sprinter-bot', 'created', 'none', '0', 'unless-stopped', '0', self.OLD))
         result = self.bash('ready_timeout=3600; wait_healthy biotron-staging')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('not ready: auth-migrate (exited 1)', result.stderr)
+        self.assertIn('not ready: sprinter-migrate (exited 1)', result.stderr)
         self.assertIn('failed to start', result.stderr)
         self.assertNotIn('SECRET', result.stderr + result.stdout)
         self.assertIn('SECRET log line of a1', self.logs())
 
     def test_a_crash_loop_is_not_ready(self):
         self.containers(
-            ('a2', 'auth-api', 'running', 'none', '0', 'unless-stopped', '+', self.OLD))
+            ('a2', 'sprinter-bot', 'running', 'none', '0', 'unless-stopped', '+', self.OLD))
         result = self.bash('ready_timeout=3600; wait_healthy biotron-staging')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('auth-api (restarting, crash loop)', result.stderr)
+        self.assertIn('sprinter-bot (restarting, crash loop)', result.stderr)
 
     def test_a_container_must_stay_up_for_a_while(self):
         just_now = subprocess.run(['date', '-u', '+%Y-%m-%dT%H:%M:%S.000000000Z'],
                                   capture_output=True, text=True, check=True).stdout.strip()
         self.containers(
-            ('a2', 'auth-api', 'running', 'none', '0', 'unless-stopped', '0', just_now))
+            ('a2', 'sprinter-bot', 'running', 'none', '0', 'unless-stopped', '0', just_now))
         result = self.bash('ready_timeout=0; wait_healthy biotron-staging')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('is not ready after 0s', result.stderr)
@@ -588,17 +560,10 @@ sleep() { :; }
 class DatabaseGrantTests(unittest.TestCase):
     """The role scripts and the grants the migrate image makes agree."""
 
-    def test_reader_tables_are_the_same_in_the_init_script_and_after_migrations(self):
-        script = (ROOT / 'infra/postgres/init/10-sprinter-reader.sh').read_text()
-        in_script = set(re.findall(r'GRANT SELECT ON ([a-z_]+\.[a-z_]+) TO sprinter_reader', script))
-        after = set()
-        for app in DATABASE_APPS:
-            sql = (ROOT / f'infra/migrate/grants/{app}.sql').read_text()
-            for tables in re.findall(r'GRANT SELECT ON ([a-z_., ]+) TO sprinter_reader', sql):
-                after.update(t.strip() for t in tables.split(','))
-        self.assertEqual(in_script, after)
-        self.assertEqual(in_script, {'oauth.operators', 'oauth.apps', 'oauth.permissions',
-                                     'oauth.grants'})
+    def test_retired_services_have_no_source_or_reader_role(self):
+        for name in ('auth', 'calendar'):
+            self.assertFalse((ROOT / 'apps' / name).exists())
+        self.assertFalse((ROOT / 'infra/postgres/init/10-sprinter-reader.sh').exists())
 
     def test_every_app_with_a_schema_has_its_grants_file(self):
         for app in DATABASE_APPS:
@@ -657,7 +622,7 @@ class ContentSecurityPolicyTests(unittest.TestCase):
         self.assertNotIn("'unsafe-inline'", script_src)
         allowed = {s[len("'sha256-"):-1] for s in script_src if s.startswith("'sha256-")}
         pages = sorted(ROOT.glob('apps/*/frontend/index.html'))
-        self.assertEqual(len(pages), 5)
+        self.assertEqual(len(pages), 3)
         found = set()
         for page in pages:
             html = page.read_bytes()

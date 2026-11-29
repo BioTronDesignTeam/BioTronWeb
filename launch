@@ -9,7 +9,7 @@ Usage: ./launch <target> [options]
 
 Targets
   infra     Postgres
-  web       The apps: biotron, calendar, auth, exogui, sprinter
+  web       The apps: biotron, exogui, sprinter
   all       infra, then web
   edge      The edge Nginx and the Cloudflare tunnel (not part of all)
   secrets   Independent Infisical stack (not part of all)
@@ -51,7 +51,7 @@ USAGE
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 cd "$root"
 
-apps='biotron calendar auth exogui sprinter'
+apps='biotron exogui sprinter'
 # postgres-roles is a one-shot that brings the database roles up to date
 # before any migration; see infra/postgres/init.
 infra_services='postgres postgres-roles'
@@ -230,19 +230,19 @@ validate() {
     $services[$name].environment as $env |
     if ($env | has("DATABASE_URL")) and (($env.DATABASE_URL // "") == "") then
       error($name + ": set its app-prefixed DATABASE_URL")
-    elif $name == "postgres" and ((($env.POSTGRES_PASSWORD // "") == "") or (($env.SPRINTER_READER_PASSWORD // "") == "")) then
-      error("postgres: set POSTGRES_PASSWORD and SPRINTER_READER_PASSWORD")
+    elif $name == "postgres" and (($env.POSTGRES_PASSWORD // "") == "") then
+      error("postgres: set POSTGRES_PASSWORD")
     elif $name == "postgres" and $runtime and
-        ([$env.AUTH_DB_PASSWORD, $env.CALENDAR_DB_PASSWORD, $env.SPRINTER_DB_PASSWORD]
+        ([$env.SPRINTER_DB_PASSWORD]
          | any((. // "") == "")) then
-      error("postgres: set AUTH_DB_PASSWORD, CALENDAR_DB_PASSWORD, and SPRINTER_DB_PASSWORD")
+      error("postgres: set SPRINTER_DB_PASSWORD")
     else true end
   ' >/dev/null
 }
 
 # The services of the chosen apps, read from the compose file itself so a new
 # service is picked up with no edit here. An app's services share its prefix:
-# calendar-migrate, calendar-api, calendar-web.
+# sprinter-migrate, sprinter-api, sprinter-web.
 web_services() {
   local service app skip
   stack_config --services | sort | while read -r service; do

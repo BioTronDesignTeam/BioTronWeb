@@ -79,7 +79,7 @@ class EdgeTests(unittest.TestCase):
         self.assertIn('site-prod.conf', result.stdout)
         self.assertIn('.uwbiotron.dev "noindex, nofollow";', result.stdout)
         self.assertNotIn('.uwbiotron.ca "noindex', result.stdout)
-        self.assertIn('https://auth.uwbiotron.ca', result.stdout)
+        self.assertIn('https://sprinter.uwbiotron.ca', result.stdout)
         self.assertIn("'sha256-", result.stdout)
         self.assertIn('set_real_ip_from 10.213.255.0/29;', result.stdout)
 
@@ -98,7 +98,7 @@ class EdgeTests(unittest.TestCase):
 
     def test_security_headers(self):
         container = self.start()
-        result = self.get(container, 'calendar.uwbiotron.ca', '/_edge/health',
+        result = self.get(container, 'exogui.uwbiotron.ca', '/_edge/health',
                           'X-Forwarded-Proto: https')
         self.assertIn('Strict-Transport-Security: max-age=300\n', result.stderr)
         self.assertNotIn('includeSubDomains', result.stderr)
@@ -107,7 +107,7 @@ class EdgeTests(unittest.TestCase):
         self.assertIn('Reporting-Endpoints: csp="/_edge/csp-report"', result.stderr)
         self.assertNotIn('X-Robots-Tag', result.stderr)
         # Plain HTTP, as from a local curl, gets no HSTS.
-        result = self.get(container, 'calendar.uwbiotron.ca', '/_edge/health')
+        result = self.get(container, 'exogui.uwbiotron.ca', '/_edge/health')
         self.assertNotIn('Strict-Transport-Security', result.stderr)
         # Staging is noindex.
         result = self.get(container, 'uwbiotron.dev', '/robots.txt')
@@ -116,25 +116,25 @@ class EdgeTests(unittest.TestCase):
 
     def test_redirects_stay_relative(self):
         container = self.start()
-        result = self.get(container, 'calendar.uwbiotron.ca', '/api')
+        result = self.get(container, 'exogui.uwbiotron.ca', '/api')
         self.assertIn('Location: /api/\n', result.stderr)
         self.assertNotIn(':8080', result.stderr)
 
     def test_logs_csp_reports_without_query_strings(self):
         container = self.start()
-        report = ('{"csp-report":{"document-uri":"https://auth.uwbiotron.ca/cb?code=SECRET",'
+        report = ('{"csp-report":{"document-uri":"https://sprinter.uwbiotron.ca/cb?code=SECRET",'
                   '"effective-directive":"script-src-elem",'
                   '"blocked-uri":"https://evil.example/x.js?SECRET","disposition":"enforce"}}')
-        result = self.get(container, 'auth.uwbiotron.ca', '/_edge/csp-report', post=report)
+        result = self.get(container, 'sprinter.uwbiotron.ca', '/_edge/csp-report', post=report)
         self.assertIn('204 No Content', result.stderr)
         # Only a POST is a report; the sink answers only the edge itself.
-        self.assertNotEqual(self.get(container, 'auth.uwbiotron.ca', '/_edge/csp-report').returncode, 0)
-        self.assertNotEqual(self.get(container, 'auth.uwbiotron.ca', '/_edge/csp-sink').returncode, 0)
+        self.assertNotEqual(self.get(container, 'sprinter.uwbiotron.ca', '/_edge/csp-report').returncode, 0)
+        self.assertNotEqual(self.get(container, 'sprinter.uwbiotron.ca', '/_edge/csp-sink').returncode, 0)
         logs = docker('logs', container).stdout
         line = next(l for l in logs.splitlines() if '"type":"csp-report"' in l and 'script-src' in l)
         self.assertIn('"directive":"script-src-elem"', line)
         self.assertIn('"blocked":"https://evil.example/x.js"', line)
-        self.assertIn('"document":"https://auth.uwbiotron.ca/cb"', line)
+        self.assertIn('"document":"https://sprinter.uwbiotron.ca/cb"', line)
         self.assertNotIn('SECRET', logs)
 
     def test_believes_cf_connecting_ip_only_from_the_edge_network(self):

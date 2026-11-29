@@ -53,6 +53,7 @@ const feedLimit = 16 << 20
 // deleted. That makes it the one public source that can tell "cancelled"
 // from "no longer in this view".
 type Feed struct {
+	google   *Client
 	series   map[string]*feedSeries
 	location *time.Location
 }
@@ -122,6 +123,9 @@ func civilDays(t time.Time) int64 {
 
 // Feed fetches and indexes Calendar's All Events feed.
 func (c *Client) Feed(ctx context.Context) (*Feed, error) {
+	if c.google {
+		return &Feed{google: c}, nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/v1/feeds/all.ics", nil)

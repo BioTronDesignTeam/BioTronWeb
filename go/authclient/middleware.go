@@ -47,6 +47,7 @@ type sessionKey struct{}
 func (c *Client) Require(permission string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
 			// A form on another site cannot set this header, and a browser
 			// preflights a request that does, so it stops a cross-site post.
 			if mutating(r.Method) && r.Header.Get("X-Requested-With") != "XMLHttpRequest" {
@@ -94,6 +95,7 @@ func (c *Client) StatusHandler(fields []StatusField, extra func(*http.Request) m
 		permissions[i] = field.Permission
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		session, err := c.Lookup(r.Context(), r.Header.Get("Cookie"), permissions...)
 		if err != nil {
 			c.unavailable(w, r, "", err)

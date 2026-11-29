@@ -15,7 +15,7 @@
 # PGUSER and PGPASSWORD name the cluster owner (default biotron). Each app's
 # test URL uses that app's own role, so the tests run with the rights the app
 # has in production; the owner URL, with no schema, is
-# SPRINTER_TEST_OWNER_DATABASE_URL and BIOTRON_TEST_OWNER_DATABASE_URL. The
+# BIOTRON_TEST_OWNER_DATABASE_URL. The
 # role passwords are new on every run. Used by the backend jobs of ci.yml and
 # by ./pr-precheck. It needs Docker and nothing else.
 set -euo pipefail
@@ -41,8 +41,7 @@ image=$(sed -nE 's/^ *image: (postgres:[^[:space:]]+).*/\1/p' "$root/infra/docke
 pg_host=${host%:*} pg_port=${host##*:}
 say() { echo "test-database: $*" >&2; }
 
-declare -A passwords=()
-for app in auth calendar sprinter reader; do passwords[$app]=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); done
+sprinter_password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 
 # One helper container from the postgres image, with infra/postgres/init
 # copied in rather than mounted, so this works from inside a container whose
@@ -52,9 +51,7 @@ helper() {
   name=biotron-test-database-$$-$RANDOM
   docker create --name "$name" --network "$network" -e PGHOST="$pg_host" -e PGPORT="$pg_port" \
     -e PGUSER="$owner" -e PGPASSWORD="$owner_password" -e POSTGRES_USER="$owner" -e POSTGRES_DB="$database" \
-    -e SPRINTER_READER_PASSWORD="${passwords[reader]}" -e AUTH_DB_PASSWORD="${passwords[auth]}" \
-    -e CALENDAR_DB_PASSWORD="${passwords[calendar]}" \
-    -e SPRINTER_DB_PASSWORD="${passwords[sprinter]}" --entrypoint bash "$image" -ec "$1" >/dev/null
+    -e SPRINTER_DB_PASSWORD="$sprinter_password" --entrypoint bash "$image" -ec "$1" >/dev/null
   docker cp "$root/infra/postgres/init/." "$name:/init" >/dev/null
   docker start -a "$name" >&2 || { docker rm -f "$name" >/dev/null; return 1; }
   docker rm -f "$name" >/dev/null
@@ -74,18 +71,9 @@ if [[ -z $migrate_image ]]; then
   docker build -q -t "$migrate_image" -f "$root/infra/migrate/Dockerfile" "$root" >/dev/null
 fi
 url() { local credentials=$1:$2; echo "postgresql://$credentials@$host/$database${3:+?schema=$3}"; }
-for entry in auth:oauth calendar:calendar sprinter:sprinter; do
-  app=${entry%%:*} schema=${entry#*:}
-  say "migrating $app"
-  docker run --rm --network "$network" -e DATABASE_URL="$(url "$owner" "$owner_password" "$schema")" \
-    "$migrate_image" "$app" >&2
-done
+say 'migrating sprinter'
+docker run --rm --network "$network" -e DATABASE_URL="$(url "$owner" "$owner_password" sprinter)" \
+  "$migrate_image" sprinter >&2
 
-echo "AUTH_TEST_DATABASE_URL=$(url auth_app "${passwords[auth]}" oauth)"
-echo "CALENDAR_TEST_DATABASE_URL=$(url calendar_app "${passwords[calendar]}" calendar)"
-echo "SPRINTER_TEST_DATABASE_URL=$(url sprinter_app "${passwords[sprinter]}" sprinter)"
-echo "SPRINTER_TEST_READ_DATABASE_URL=$(url sprinter_reader "${passwords[reader]}")"
-# The owner, with no schema: Sprinter's read tests seed the oauth rows its
-# read-only role then reads.
-echo "SPRINTER_TEST_OWNER_DATABASE_URL=$(url "$owner" "$owner_password")"
+echo "SPRINTER_TEST_DATABASE_URL=$(url sprinter_app "$sprinter_password" sprinter)"
 echo "BIOTRON_TEST_OWNER_DATABASE_URL=$(url "$owner" "$owner_password")"

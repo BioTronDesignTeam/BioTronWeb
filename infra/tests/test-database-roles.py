@@ -13,13 +13,11 @@ import unittest
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-DATABASE_APPS = {'auth': 'oauth', 'calendar': 'calendar', 'sprinter': 'sprinter'}
+DATABASE_APPS = {'sprinter': 'sprinter'}
 # A table of each schema, to read as each role.
-TABLES = {'oauth': 'oauth.operators', 'calendar': 'calendar.calendar_scopes',
-          'sprinter': 'sprinter.guards'}
+TABLES = {'sprinter': 'sprinter.guards', 'private': 'private.secret'}
 OWNER_PASSWORD = 'owner' + uuid.uuid4().hex
 PASSWORDS = {f'{app.upper()}_DB_PASSWORD': f'{app}{uuid.uuid4().hex}' for app in DATABASE_APPS}
-PASSWORDS['SPRINTER_READER_PASSWORD'] = 'reader' + uuid.uuid4().hex
 
 
 def docker(*args, check=True, input=None):
@@ -54,6 +52,7 @@ class DatabaseRoleTests(unittest.TestCase):
         try:
             cls.start_postgres()
             cls.run_roles()
+            cls.sql("biotron", OWNER_PASSWORD, "CREATE SCHEMA private; CREATE TABLE private.secret (x int)")
             if not cls.prebuilt:
                 docker('build', '-q', '-t', cls.migrate_image, '-f', str(ROOT / 'infra/migrate/Dockerfile'),
                        str(ROOT))
@@ -124,19 +123,17 @@ class DatabaseRoleTests(unittest.TestCase):
         return docker('run', '--rm', '--network', cls.name, '-e', f'DATABASE_URL={url}',
                       cls.migrate_image, app, *args, check=check)
 
-    def sql(self, role, password, statement):
+    @classmethod
+    def sql(cls, role, password, statement):
         """Runs one statement as a role, with password auth. The image trusts
         connections from 127.0.0.1, so it connects to the container's own
         address on the test network, as an app does."""
-        return docker('exec', '-e', f'PGPASSWORD={password}', f'{self.name}-pg', 'psql', '-h',
-                      self.address, '-U', role, '-d', 'biotron', '-v', 'ON_ERROR_STOP=1', '-XAtc',
+        return docker('exec', '-e', f'PGPASSWORD={password}', f'{cls.name}-pg', 'psql', '-h',
+                      cls.address, '-U', role, '-d', 'biotron', '-v', 'ON_ERROR_STOP=1', '-XAtc',
                       statement, check=False)
 
     def as_app(self, app, statement):
         return self.sql(f'{app}_app', PASSWORDS[f'{app.upper()}_DB_PASSWORD'], statement)
-
-    def as_reader(self, statement):
-        return self.sql('sprinter_reader', PASSWORDS['SPRINTER_READER_PASSWORD'], statement)
 
     def assertAllowed(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -162,8 +159,8 @@ class DatabaseRoleTests(unittest.TestCase):
         self.assertRefused(self.as_app('sprinter', 'CREATE TABLE sprinter.extra (x int)'))
         self.assertRefused(self.as_app('sprinter', 'DROP TABLE sprinter.guards'),
                            'must be owner')
-        self.assertRefused(self.as_app('auth', 'UPDATE oauth._prisma_migrations SET logs = NULL'))
-        self.assertRefused(self.as_app('auth', 'CREATE TEMP TABLE t (x int)'))
+        self.assertRefused(self.as_app('sprinter', 'UPDATE sprinter._prisma_migrations SET logs = NULL'))
+        self.assertRefused(self.as_app('sprinter', 'CREATE TEMP TABLE t (x int)'))
 
     def test_no_app_role_is_a_superuser_or_runs_programs(self):
         for app in DATABASE_APPS:
@@ -173,27 +170,19 @@ class DatabaseRoleTests(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), 'f', result.stderr)
                 self.assertRefused(self.as_app(app, "COPY (SELECT 1) TO PROGRAM 'id'"))
 
-    def test_the_reader_sees_its_named_tables_and_nothing_else(self):
-        for table in ('oauth.operators', 'oauth.apps', 'oauth.permissions', 'oauth.grants'):
-            self.assertAllowed(self.as_reader(f'SELECT count(*) FROM {table}'))
-        for table in ('oauth.guest_keys', 'calendar.calendar_scopes', 'sprinter.guards'):
-            self.assertRefused(self.as_reader(f'SELECT count(*) FROM {table}'))
-        self.assertRefused(self.as_reader('BEGIN READ WRITE; CREATE TEMP TABLE t (x int); COMMIT'))
-
     def test_rerunning_the_roles_is_idempotent_and_rotates_passwords(self):
-        rotated = 'calendar' + uuid.uuid4().hex
-        self.run_roles(CALENDAR_DB_PASSWORD=rotated)
+        rotated = 'sprinter' + uuid.uuid4().hex
+        self.run_roles(SPRINTER_DB_PASSWORD=rotated)
         try:
-            self.assertAllowed(self.sql('calendar_app', rotated, 'SELECT 1'))
-            self.assertRefused(self.as_app('calendar', 'SELECT 1'), 'password authentication failed')
+            self.assertAllowed(self.sql('sprinter_app', rotated, 'SELECT 1'))
+            self.assertRefused(self.as_app('sprinter', 'SELECT 1'), 'password authentication failed')
         finally:
             self.run_roles()
-        self.assertAllowed(self.as_app('calendar', 'SELECT count(*) FROM calendar.calendar_scopes'))
+        self.assertAllowed(self.as_app('sprinter', 'SELECT count(*) FROM sprinter.guards'))
 
     def test_a_migration_rerun_keeps_every_grant(self):
-        self.migrate('auth')
-        self.assertAllowed(self.as_reader('SELECT count(*) FROM oauth.grants'))
-        self.assertAllowed(self.as_app('auth', 'SELECT count(*) FROM oauth.grants'))
+        self.migrate('sprinter')
+        self.assertAllowed(self.as_app('sprinter', 'SELECT count(*) FROM sprinter.guards'))
 
     def test_migrate_refuses_a_bad_app_name(self):
         for app, message in (('../x', 'usage: migrate'), ('nope', 'has no prisma/schema.prisma')):

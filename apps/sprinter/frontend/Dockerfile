@@ -11,11 +11,7 @@ FROM node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3
 WORKDIR /repo
 
 ARG VITE_API_URL
-ARG VITE_AUTH_URL
-ARG VITE_CALENDAR_URL
 ENV VITE_API_URL=${VITE_API_URL}
-ENV VITE_AUTH_URL=${VITE_AUTH_URL}
-ENV VITE_CALENDAR_URL=${VITE_CALENDAR_URL}
 
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/style/package.json packages/style/

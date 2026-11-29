@@ -55,10 +55,10 @@ func run() error {
 			log.Printf("log export flush: %v", err)
 		}
 	}()
-	// OAUTH_MANAGER_URL defaults to Auth on the instance network, so the client
-	// always has a URL. An unreachable Auth fails every gated route closed with
-	// 503.
-	authz := authclient.New(cfg.OAuthManagerURL, auth.AppID, authclient.WithEvents(events))
+	authz, err := authclient.NewFromEnv(auth.AppID, cfg.FrontendURL, authclient.WithEvents(events))
+	if err != nil {
+		return fmt.Errorf("configure sign-in: %w", err)
+	}
 	handler := server.New(cfg.FrontendURL, events, authz)
 	addr := ":" + cfg.Port
 

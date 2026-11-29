@@ -44,7 +44,7 @@ func (r *recorder) take() []event {
 // testHandler is New with extra routes mounted inside the same middleware.
 func testHandler(sink *recorder, authz *authclient.Client, extra func(*http.ServeMux, gated)) http.Handler {
 	if authz == nil {
-		authz = authclient.New("http://oauth-manager:8080", auth.AppID)
+		authz = authclient.New(auth.AppID)
 	}
 	return newHandler(frontend, sink, authz, extra)
 }
@@ -201,13 +201,13 @@ func gatedHandler(t *testing.T, sink *recorder) (http.Handler, *authclienttest.A
 	return handler, stub
 }
 
-// Each prefix needs its own permission. A daily guest opens Live and
+// Each prefix needs its own permission. A member viewer opens Live and
 // Historical and never Commands, and a member without an Exo GUI permission
 // opens nothing.
 func TestEachPrefixNeedsItsPermission(t *testing.T) {
 	handler, stub := gatedHandler(t, &recorder{})
 	signedIn := map[string]string{"Cookie": "oauth_session=abc", "X-Requested-With": "XMLHttpRequest"}
-	guest := authclient.Operator{Login: "guest", IsGuest: true, GuestAppID: auth.AppID}
+	viewer := authclient.Operator{Login: "viewer"}
 	member := authclient.Operator{GitHubID: 7, Login: "octocat"}
 
 	for _, tc := range []struct {
@@ -217,7 +217,7 @@ func TestEachPrefixNeedsItsPermission(t *testing.T) {
 		want    [3]int // live, historical, commands
 	}{
 		{"anonymous", func() {}, map[string]string{"X-Requested-With": "XMLHttpRequest"}, [3]int{401, 401, 401}},
-		{"daily guest", func() { stub.SignIn(guest, auth.PermissionLive, auth.PermissionHistorical) }, signedIn, [3]int{200, 200, 403}},
+		{"member viewer", func() { stub.SignIn(viewer, auth.PermissionLive, auth.PermissionHistorical) }, signedIn, [3]int{200, 200, 403}},
 		{"member without a grant", func() { stub.SignIn(member) }, signedIn, [3]int{403, 403, 403}},
 		{"member with every grant", func() {
 			stub.SignIn(member, auth.PermissionLive, auth.PermissionHistorical, auth.PermissionCommands)
@@ -275,7 +275,7 @@ func TestGatedRouteThroughTheStack(t *testing.T) {
 	if refusal := events[1]; refusal.level != logclient.Warning || refusal.payload["error"] != "authentication required" {
 		t.Fatalf("refusal event = %+v", refusal)
 	}
-	if outage := events[2]; outage.level != logclient.Error || outage.payload["error"] != "auth /v1/session returned HTTP 500" {
+	if outage := events[2]; outage.level != logclient.Error || outage.payload["error"] != "GitHub unavailable" {
 		t.Fatalf("outage event = %+v", outage)
 	}
 }
@@ -286,10 +286,10 @@ func TestAuthStatus(t *testing.T) {
 	do(t, handler, http.MethodGet, "/v1/auth/status", nil).expect(t, http.StatusOK,
 		`{"can_commands":false,"can_historical":false,"can_live":false,"permissions":{"commands":false,"historical":false,"live":false}}`, nil)
 
-	stub.SignIn(authclient.Operator{Login: "guest", IsGuest: true, GuestAppID: auth.AppID}, auth.PermissionLive, auth.PermissionHistorical)
-	got := do(t, handler, http.MethodGet, "/v1/auth/status", map[string]string{"Cookie": "oauth_session=guest"})
-	if got.status != http.StatusOK || !strings.Contains(got.body, `"login":"guest"`) ||
+	stub.SignIn(authclient.Operator{Login: "viewer"}, auth.PermissionLive, auth.PermissionHistorical)
+	got := do(t, handler, http.MethodGet, "/v1/auth/status", map[string]string{"Cookie": "oauth_session=viewer"})
+	if got.status != http.StatusOK || !strings.Contains(got.body, `"login":"viewer"`) ||
 		!strings.Contains(got.body, `"can_commands":false,"can_historical":true,"can_live":true`) {
-		t.Fatalf("guest status = %d %s", got.status, got.body)
+		t.Fatalf("viewer status = %d %s", got.status, got.body)
 	}
 }

@@ -3,7 +3,7 @@
  * place. The glossary behind it is in AGENTS.md ("Wording"): "Sign in" and
  * "Sign out", never "log in"; the roles Superuser, Manager, Member, and Guest;
  * "permission" for the thing, "grant" and "revoke" for the actions; the
- * "Daily guest key"; and "Ask a manager." as the one line about who to ask.
+ * "Daily guest key"; and "Ask an organization owner." as the one line about who to ask.
  */
 export const authStrings = {
   signIn: 'Sign in',
@@ -20,21 +20,22 @@ export const authStrings = {
   signOutMemberFailed: 'Sign out of all devices failed. Try again.',
   lastSignIn: 'Last sign-in',
   loading: 'Loading…',
-  askAManager: 'Ask a manager.',
+  askAManager: 'Ask an organization owner.',
 
-  denied: "Access denied. Your GitHub account isn't a BioTronDesignTeam member.",
-  banned: 'Your account has been banned. Ask a manager.',
+  denied: 'Access denied. Your GitHub organization role does not permit this application.',
+  banned: 'Your account has been banned. Ask an organization owner.',
   expired: 'Your session has expired. Sign in again.',
 
   accessDenied: 'Access denied',
-  noPermission: (product: string) => `You don't have permission to use ${product}. Ask a manager.`,
+  noPermission: (product: string) =>
+    `You don't have permission to use ${product}. Ask an organization owner.`,
   signedInAs: (login: string) => `Signed in as @${login}`,
 
   unavailable: "Can't reach BioTron sign-in right now. Retrying…",
   unavailableShort: 'Sign-in unavailable',
   retry: 'Try again',
 
-  forbidden: "You don't have permission to do that. Ask a manager.",
+  forbidden: "You don't have permission to do that. Ask an organization owner.",
   serviceUnavailable: "Can't reach BioTron sign-in right now. Try again in a moment.",
 
   guestKeyLabel: 'Daily guest key',
@@ -49,16 +50,13 @@ export const authStrings = {
   dismiss: 'Dismiss',
 } as const;
 
-export type Role = 'Superuser' | 'Manager' | 'Member' | 'Guest';
+export type Role = 'Owner' | 'Member';
 
-type RoleFlags = { is_superuser?: boolean; is_manager?: boolean; is_guest?: boolean };
+type RoleFlags = { is_owner?: boolean };
 
 /** The one role a person holds, highest first. "Staff" is a code word only. */
 export function roleOf(person: RoleFlags): Role {
-  if (person.is_guest) return 'Guest';
-  if (person.is_superuser) return 'Superuser';
-  if (person.is_manager) return 'Manager';
-  return 'Member';
+  return person.is_owner ? 'Owner' : 'Member';
 }
 
 /** `@login · Role`, the identity line under a name. */

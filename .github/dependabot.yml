@@ -19,7 +19,7 @@
 # docker entry below updates, and the workflows read them from there.
 version: 2
 updates:
-  # The five backends and the shared modules under go/ (logclient,
+  # The two backends and the shared modules under go/ (logclient,
   # authclient). They form one go.work workspace, and the backends build the
   # shared modules through it, so one pull request moves every module
   # together.

@@ -8,14 +8,6 @@ services:
     ports: !reset []
   biotron-web:
     ports: !reset []
-  calendar-api:
-    ports: !reset []
-  calendar-web:
-    ports: !reset []
-  auth-api:
-    ports: !reset []
-  auth-web:
-    ports: !reset []
   exogui-api:
     ports: !reset []
   exogui-web:

@@ -4,8 +4,6 @@
 go 1.27.4
 
 use (
-	./apps/auth/backend
-	./apps/calendar/backend
 	./apps/exogui/backend
 	./apps/sprinter/backend
 	./go/authclient

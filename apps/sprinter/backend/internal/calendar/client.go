@@ -64,9 +64,12 @@ func (o Occurrence) Sequence() int {
 const timeout = 5 * time.Second
 
 type Client struct {
-	baseURL  string
-	location *time.Location
-	http     *http.Client
+	google    bool
+	googleID  string
+	googleKey string
+	baseURL   string
+	location  *time.Location
+	http      *http.Client
 }
 
 // NewClient builds a client against Calendar's base URL (CALENDAR_URL).
@@ -90,6 +93,9 @@ func NewClient(baseURL string, location *time.Location) *Client {
 // the scheduler must never mistake "Calendar could not be reached" for "there
 // is nothing on the calendar right now".
 func (c *Client) Occurrences(ctx context.Context, scopeID string, from, to time.Time) ([]Occurrence, error) {
+	if c.google {
+		return c.googleOccurrences(ctx, scopeID, from, to)
+	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 

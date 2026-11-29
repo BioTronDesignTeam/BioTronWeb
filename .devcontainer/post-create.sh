@@ -20,7 +20,7 @@ done
 
 echo "== database: every app's migrations against the sidecar Postgres"
 npm ci --prefix infra/migrate --no-audit --no-fund >/dev/null
-for app in auth calendar sprinter; do
+app=sprinter
   (
     set -a
     # Each app's .env is untracked, copied from its example just above.
@@ -29,14 +29,5 @@ for app in auth calendar sprinter; do
     set +a
     infra/migrate/migrate "$app"
   )
-done
-
-echo "== database: read-only sprinter_reader role on the sidecar"
-(
-  export PGHOST=postgres PGUSER=biotron PGPASSWORD=change-me
-  export POSTGRES_USER=biotron POSTGRES_DB=biotron
-  export SPRINTER_READER_PASSWORD=change-me-reader
-  bash infra/postgres/init/10-sprinter-reader.sh
-)
 
 echo "== ready"
