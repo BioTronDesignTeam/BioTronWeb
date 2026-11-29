@@ -22,6 +22,7 @@ Dockerfile.* text eol=lf
 *.mjs text eol=lf
 *.cjs text eol=lf
 *.json text eol=lf
+*.toml text eol=lf
 *.css text eol=lf
 
 # Shell scripts run inside Linux containers and on the deploy host, where a

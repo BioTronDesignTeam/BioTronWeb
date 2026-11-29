@@ -1,4 +1,5 @@
 # Shared tool versions and commands for laptops, Cursor agents, and CI.
+# Inline Bash task bodies must stay LF on Windows checkouts (.gitattributes).
 # Use Bash on Linux/macOS, or WSL on Windows. Docker runs infrastructure only.
 [tools]
 node = "24.22.2"
