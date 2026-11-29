@@ -189,3 +189,43 @@ func TestLocalLoginStateCookieAndLogoutCSRF(t *testing.T) {
 		t.Fatal("logout did not expire cookie")
 	}
 }
+
+func TestLocalCookieSecurityValidation(t *testing.T) {
+	fixture, _, _, _ := localFixture(t, "exo-gui")
+	for _, test := range []struct {
+		name, frontend, callback string
+		secure, wantErr          bool
+	}{
+		{name: "localhost HTTP", frontend: "http://localhost:5174", callback: "http://localhost:8081/auth/github/callback"},
+		{name: "loopback IP HTTP", frontend: "http://127.0.0.1:5174", callback: "http://127.0.0.1:8081/auth/github/callback"},
+		{name: "IPv6 loopback HTTP", frontend: "http://[::1]:5174", callback: "http://[::1]:8081/auth/github/callback"},
+		{name: "production HTTPS", frontend: "https://exo.example.com", callback: "https://exo.example.com/auth/github/callback", secure: true},
+		{name: "production without secure cookies", frontend: "https://exo.example.com", callback: "https://exo.example.com/auth/github/callback", wantErr: true},
+		{name: "remote frontend", frontend: "https://exo.example.com", callback: "http://localhost:8081/auth/github/callback", wantErr: true},
+		{name: "remote callback", frontend: "http://localhost:5174", callback: "https://exo.example.com/auth/github/callback", wantErr: true},
+		{name: "localhost lookalike", frontend: "http://localhost.example.com:5174", callback: "http://localhost:8081/auth/github/callback", wantErr: true},
+		{name: "HTTPS required with secure cookies", frontend: "http://localhost:5174", callback: "http://localhost:8081/auth/github/callback", secure: true, wantErr: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := fixture.local.config
+			cfg.FrontendURL, cfg.GitHub.CallbackURL, cfg.Secure = test.frontend, test.callback, test.secure
+			c, err := NewLocal(cfg)
+			if (err != nil) != test.wantErr {
+				t.Fatalf("NewLocal() error = %v, wantErr %t", err, test.wantErr)
+			}
+			if err != nil {
+				return
+			}
+			for _, maxAge := range []int{600, 8 * 60 * 60, -1} {
+				w := httptest.NewRecorder()
+				c.local.setCookie(w, c.local.cookie, "test", maxAge)
+				cookie := w.Result().Cookies()[0]
+				if cookie.Secure != test.secure || !cookie.HttpOnly || cookie.Domain != "" || cookie.Path != "/" ||
+					cookie.SameSite != http.SameSiteLaxMode || cookie.MaxAge != maxAge ||
+					strings.HasPrefix(cookie.Name, "__Host-") != test.secure {
+					t.Fatalf("unsafe cookie: %s", cookie)
+				}
+			}
+		})
+	}
+}
