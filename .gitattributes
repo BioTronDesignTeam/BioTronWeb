@@ -5,7 +5,14 @@
 # Go: the gofmt and goimports formatters of go/.golangci.yml, and sqlc diff,
 # read a CRLF file as unformatted or changed.
 *.go text eol=lf
+*.mod text eol=lf
+*.sum text eol=lf
+go.work text eol=lf
 *.sql text eol=lf
+*.prisma text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+*.Dockerfile text eol=lf
 
 # The files Prettier checks stay LF too: its endOfLine default reads a CRLF
 # checkout as unformatted.
