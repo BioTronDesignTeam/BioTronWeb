@@ -41,18 +41,17 @@ The backend defaults to port 8080, which Auth uses, so pass `PORT=8081`.
 
 ## Environment
 
-One file, `apps/exogui/.env`, feeds Compose, the backend, and the frontend. Do not add environment files below it. The backend reads `PORT`,
-`backend/internal/config`. The shared `go/logclient` reads `LOG_LEVEL`
+One file, `apps/exogui/.env`, feeds Compose, the backend, and the frontend.
+Do not add environment files below it. The backend reads `PORT` and
+`FRONTEND_URL` through `backend/internal/config`. The shared `go/logclient` reads `LOG_LEVEL`
 and the optional Grafana and PostHog variables listed in
 `go/logclient/README.md`.
 
 - `FRONTEND_URL` is the one CORS origin.
-  instance network; an empty value means the default too. When Auth is
-  unreachable, every gated route answers `503`.
 
-`VITE_API_URL` and `VITE_AUTH_URL` are compiled into the frontend bundle;
-Compose passes them to `exogui-web` as build arguments. A production build fails
-if either is unset. Nothing in the UI calls the API yet.
+`VITE_API_URL` is compiled into the frontend bundle; Compose passes it to
+`exogui-web` as a build argument. A production build fails if it is unset.
+Session status and sign-in use that same app API.
 
 ## Authorization
 
