@@ -68,6 +68,7 @@ RUN apt-get update \
         openssh-client \
         openssl \
         postgresql-client \
+        python3 \
         rpm2cpio \
     && rm -rf /var/lib/apt/lists/*
 
@@ -75,7 +76,7 @@ RUN apt-get update \
 # takes the ownership of the path it covers on first use, so those paths are
 # created here owned by node; otherwise they would be root's and npm could
 # not write to them.
-RUN mkdir -p /workspaces/biotron/apps/auth/frontend/node_modules /workspaces/biotron/apps/calendar/frontend/node_modules /workspaces/biotron/apps/exogui/frontend/node_modules /workspaces/biotron/apps/biotron/frontend/node_modules /workspaces/biotron/apps/sprinter/frontend/node_modules /workspaces/biotron/infra/migrate/node_modules /workspaces/biotron/node_modules /workspaces/biotron/packages/style/node_modules \
+RUN mkdir -p /workspaces/biotron/apps/exogui/frontend/node_modules /workspaces/biotron/apps/biotron/frontend/node_modules /workspaces/biotron/apps/sprinter/frontend/node_modules /workspaces/biotron/infra/migrate/node_modules /workspaces/biotron/node_modules /workspaces/biotron/packages/style/node_modules \
     && chown -R node:node /workspaces
 
 USER node

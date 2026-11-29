@@ -1,6 +1,6 @@
 // Package server is Sprinter's admin API. Everything below /v1/admin edits
-// what the bot does: who may run a command, and which Calendar scopes it
-// announces. There are no public routes.
+// what the bot does: Discord command guards and Google Calendar announcements.
+// The admin routes require a GitHub organization owner.
 package server
 
 import (
@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/calendar"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/config"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/store"
 	"github.com/BioTronDesignTeam/BioTronWeb/go/authclient"
@@ -15,8 +16,8 @@ import (
 	"github.com/BioTronDesignTeam/BioTronWeb/go/logclient/httplog"
 )
 
-// AppID is Sprinter's application id in Auth. PermissionAdmin is the one
-// permission it declares: Sprinter has no public routes and no reader tier.
+// AppID isolates Sprinter's local session. PermissionAdmin requires an owner;
+// Sprinter has no reader tier.
 const (
 	AppID           = "sprinter"
 	PermissionAdmin = "admin"
@@ -54,8 +55,7 @@ type Handler struct {
 // well under a kilobyte.
 const bodyLimit = 256 * 1024
 
-// New returns the whole API as one handler. authz asks Auth about Sprinter's
-// sessions; New adds the events to it.
+// New returns the whole API with local authentication and current GitHub roles.
 func New(cfg config.Config, sprinterStore Store, authz *authclient.Client, events *logclient.Client, discordConnected func() bool) http.Handler {
 	if discordConnected == nil {
 		discordConnected = func() bool { return false }
@@ -68,6 +68,13 @@ func New(cfg config.Config, sprinterStore Store, authz *authclient.Client, event
 	adminCORS := newCORS(cfg.AllowedOrigins())
 
 	admin := http.NewServeMux()
+	admin.HandleFunc("GET /v1/admin/calendars", func(w http.ResponseWriter, r *http.Request) {
+		calendars := []map[string]any{}
+		if cfg.GoogleCalendarID != "" && cfg.GoogleCalendarAPIKey != "" {
+			calendars = append(calendars, map[string]any{"id": calendar.TeamScopeID, "name": "Team calendar", "kind": "TEAM", "status": "ACTIVE", "slug": "team", "path": "Team", "slug_path": "team", "child_count": 0})
+		}
+		writeJSON(w, http.StatusOK, calendars)
+	})
 	admin.Handle("GET /v1/admin/guards", handle(handler.listGuards))
 	admin.Handle("GET /v1/admin/guards/{subject}", handle(handler.getGuard))
 	admin.Handle("PUT /v1/admin/guards/{subject}", handle(handler.putGuard))
@@ -80,10 +87,10 @@ func New(cfg config.Config, sprinterStore Store, authz *authclient.Client, event
 	// The gate wraps the whole prefix, so an unknown admin path asks for a
 	// session like a real one, and a route added later cannot forget it.
 	//
-	//	no cookie, or Auth refuses the session -> 401  (sign in)
+	//	no cookie, or invalid session          -> 401  (sign in)
 	//	signed in without sprinter/admin       -> 403
 	//	a write without X-Requested-With       -> 403
-	//	Auth unreachable or unreadable         -> 503  (fail closed, never open)
+	//	GitHub unreachable or unreadable       -> 503  (fail closed, never open)
 	gated := adminCORS(authz.Require(PermissionAdmin)(limitBody(bodyLimit)(admin)))
 
 	// What the page needs to draw itself: who is signed in, whether they may
@@ -96,6 +103,10 @@ func New(cfg config.Config, sprinterStore Store, authz *authclient.Client, event
 	))
 
 	mux := http.NewServeMux()
+	authRoutes := http.NewServeMux()
+	authz.Mount(authRoutes)
+	mux.Handle("/auth/", adminCORS(authRoutes))
+	mux.Handle("/v1/check", adminCORS(authRoutes))
 	mux.Handle("GET /health", handle(handler.health))
 	mux.Handle("/v1/auth/status", adminCORS(status))
 	mux.Handle("/v1/admin/", gated)

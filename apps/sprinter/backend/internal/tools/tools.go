@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/calendar"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/common"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/model"
-	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/readstore"
 )
 
 // Tool is one thing the agent can ask for. Run returns text for the model:
@@ -42,24 +42,9 @@ func IsPrivileged(tool Tool) bool {
 	return ok && privileged.Privileged()
 }
 
-// Reader is the part of readstore the SQL tool uses. It is an interface so a
-// unit test can drive argument validation without a database.
-type Reader interface {
-	Access(ctx context.Context, appID string) (readstore.AccessReport, error)
-}
-
-// All builds every tool. A nil reader leaves out the SQL tool, which is what
-// happens when READ_DATABASE_URL is unset, and an empty Calendar URL leaves out
-// the Calendar tool: the bot still starts rather than refusing to.
-func All(reader Reader, calendarURL string) []Tool {
-	var all []Tool
-	if calendarURL != "" {
-		all = append(all, CalendarUpcoming{CalendarURL: calendarURL})
-	}
-	if reader != nil {
-		all = append(all, WhoHasAccess{Reader: reader})
-	}
-	return all
+// All provides the external calendar and the fixed GitHub role policy.
+func All(client *calendar.Client) []Tool {
+	return []Tool{CalendarUpcoming{Client: client}, WhoHasAccess{}}
 }
 
 // capResult is the one place a tool result is shortened. Every tool goes
@@ -106,10 +91,6 @@ func clampInt(value *int, fallback, high int) (int, error) {
 // dbContext bounds one database call. The agent's own deadline covers a whole
 // question, which is minutes; one scan that takes minutes is a stuck query, and
 // the tool should say so rather than spend the question's whole budget on it.
-func dbContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, readstore.Timeout)
-}
-
 // stamp is how every time is written back to the model: one format, UTC, to
 // the second. A mixture of formats invites the model to invent a third.
 func stamp(at time.Time) string {

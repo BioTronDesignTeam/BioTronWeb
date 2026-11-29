@@ -1,26 +1,11 @@
 package tools
 
 import (
-	"context"
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
-
-	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/readstore"
 )
-
-// stubReader answers with fixed rows, so a test can drive a tool without a
-// database.
-type stubReader struct {
-	access readstore.AccessReport
-	err    error
-}
-
-func (s *stubReader) Access(context.Context, string) (readstore.AccessReport, error) {
-	return s.access, s.err
-}
 
 func run(t *testing.T, tool Tool, args string) (string, error) {
 	t.Helper()
@@ -82,80 +67,8 @@ func TestCutsNeverSplitACharacter(t *testing.T) {
 	}
 }
 
-func TestEverySpecIsUsableJSONSchema(t *testing.T) {
-	reader := &stubReader{}
-	all := All(reader, "http://calendar")
-	if len(all) != 2 {
-		t.Fatalf("tools = %d, want 2", len(all))
-	}
-	names := map[string]bool{}
-	for _, tool := range all {
-		spec := tool.Spec()
-		if spec.Name == "" || spec.Description == "" {
-			t.Fatalf("tool %+v is missing a name or a description", spec)
-		}
-		if names[spec.Name] {
-			t.Fatalf("two tools are called %q", spec.Name)
-		}
-		names[spec.Name] = true
-		var schema struct {
-			Type       string                     `json:"type"`
-			Properties map[string]json.RawMessage `json:"properties"`
-		}
-		if err := json.Unmarshal(spec.Schema, &schema); err != nil {
-			t.Fatalf("tool %q has an unparseable schema: %v", spec.Name, err)
-		}
-		if schema.Type != "object" {
-			t.Fatalf("tool %q takes %q arguments, want object", spec.Name, schema.Type)
-		}
-	}
-	// A missing reader must leave out the SQL tool rather than build one that
-	// would panic on its first call.
-	if got := len(All(nil, "http://calendar")); got != 1 {
-		t.Fatalf("tools without a reader = %d, want 1", got)
-	}
-}
-
-func TestWhoHasAccessNamesManagersAndSuperusersSeparately(t *testing.T) {
-	reader := &stubReader{access: readstore.AccessReport{
-		AppID: "sprinter", AppName: "Sprinter", AppFound: true,
-		Permissions: []readstore.PermissionRow{{Key: "admin", Label: "Administer Sprinter"}},
-		Grants: []readstore.GrantRow{
-			{Login: "alex", Name: "Alex", PermissionKey: "admin", GrantedAt: time.Unix(1757000000, 0)},
-			{Login: "banned-one", PermissionKey: "admin", IsBanned: true, GrantedAt: time.Unix(1757000000, 0)},
-		},
-		Managers:   []readstore.OperatorRow{{Login: "lead", IsManager: true}},
-		Superusers: []readstore.OperatorRow{{Login: "root", IsSuperuser: true}},
-	}}
-	out, err := run(t, WhoHasAccess{Reader: reader}, `{"app":"sprinter"}`)
-	if err != nil {
-		t.Fatalf("run: %v", err)
-	}
-	for _, want := range []string{
-		"App sprinter (Sprinter)", "admin (Administer Sprinter)",
-		"alex (Alex): admin", "BANNED", "Managers", "lead", "Superusers", "root",
-	} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("result is missing %q:\n%s", want, out)
-		}
-	}
-}
-
-func TestWhoHasAccessNeedsAnAppAndSaysWhenItIsUnknown(t *testing.T) {
-	if _, err := run(t, WhoHasAccess{Reader: &stubReader{}}, `{}`); err == nil {
-		t.Fatal("app is required")
-	}
-	out, err := run(t, WhoHasAccess{Reader: &stubReader{}}, `{"app":"ghost"}`)
-	if err != nil {
-		t.Fatalf("run: %v", err)
-	}
-	if !strings.Contains(out, `No app is registered with the id "ghost"`) {
-		t.Fatalf("result = %q", out)
-	}
-}
-
 func TestCalendarUpcomingValidatesItsArguments(t *testing.T) {
-	tool := CalendarUpcoming{CalendarURL: "http://calendar"}
+	tool := CalendarUpcoming{}
 	for name, args := range map[string]string{
 		"too many events": `{"limit": 21}`,
 		"no events":       `{"limit": 0}`,
@@ -176,16 +89,3 @@ func TestCalendarUpcomingValidatesItsArguments(t *testing.T) {
 
 // The model picks the app id from the description, so the description must
 // name Auth's real ids. Exo GUI is exo-gui, not exo, and logger is gone.
-func TestWhoHasAccessNamesTheRealAppIDs(t *testing.T) {
-	description := WhoHasAccess{}.Spec().Description
-	for _, id := range []string{"exo-gui", "calendar", "sprinter"} {
-		if !strings.Contains(description, id) {
-			t.Errorf("description does not name %q: %s", id, description)
-		}
-	}
-	for _, gone := range []string{"logger", "exo,", "exo or"} {
-		if strings.Contains(description, gone) {
-			t.Errorf("description names %q, which is not an app id: %s", gone, description)
-		}
-	}
-}

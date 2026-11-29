@@ -17,8 +17,7 @@ services:
       context: ../..
       dockerfile: apps/biotron/frontend/Dockerfile
       args:
-        VITE_CALENDAR_API_URL: ${BIOTRON_VITE_CALENDAR_API_URL:-${VITE_CALENDAR_API_URL:-http://localhost:8083}}
-        VITE_CALENDAR_URL: ${BIOTRON_VITE_CALENDAR_URL:-${VITE_CALENDAR_URL:-http://localhost:5176}}
+        VITE_GOOGLE_CALENDAR_ID: ${BIOTRON_VITE_GOOGLE_CALENDAR_ID:-${VITE_GOOGLE_CALENDAR_ID:-}}
         VITE_SITE_URL: ${BIOTRON_VITE_SITE_URL:-${VITE_SITE_URL:-http://localhost:5177}}
         VITE_GOOGLE_SITE_VERIFICATION: ${BIOTRON_VITE_GOOGLE_SITE_VERIFICATION:-${VITE_GOOGLE_SITE_VERIFICATION:-}}
     ports:

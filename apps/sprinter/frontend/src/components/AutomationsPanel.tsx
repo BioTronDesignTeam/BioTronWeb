@@ -66,11 +66,19 @@ export function AutomationsPanel({
           </p>
         </div>
         {!creating && !editing && (
-          <button type="button" onClick={() => setCreating(true)} className={primaryClass}>
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            disabled={scopes.length === 0}
+            className={primaryClass}
+          >
             New automation
           </button>
         )}
       </div>
+      {scopes.length === 0 && (
+        <p className="px-5 pt-4 text-sm">Configure the team calendar before adding automations.</p>
+      )}
       {rowError && <p className="px-5 pt-4 text-sm text-red-700 dark:text-red-300">{rowError}</p>}
       {automations.length === 0 ? (
         <div className="px-6 py-16 text-center">
@@ -188,7 +196,7 @@ function AutomationForm({
       return;
     }
     if (!scopeId) {
-      setError('Choose a calendar scope.');
+      setError('Choose the team calendar.');
       return;
     }
     if (!digits(channelId)) {
@@ -260,14 +268,14 @@ function AutomationForm({
           />
         </label>
         <label className="block">
-          <span className="text-sm font-semibold">Calendar scope</span>
+          <span className="text-sm font-semibold">Calendar</span>
           <select
             required
             value={scopeId}
             onChange={(event) => setScopeId(event.target.value)}
             className={`mt-1 ${fieldClass}`}
           >
-            {scopes.length === 0 && <option value="">No scopes available</option>}
+            {scopes.length === 0 && <option value="">No calendar configured</option>}
             {scopes.map((scope) => (
               <option key={scope.id} value={scope.id}>
                 {scope.path}

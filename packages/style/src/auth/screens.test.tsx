@@ -20,18 +20,13 @@ function session(status: SessionValue['status'], granted: string[] = []): Sessio
     notice: null,
     dismissNotice: vi.fn(),
     login: vi.fn(),
-    loginGuest: vi.fn(async () => false),
     logout: vi.fn(async () => undefined),
-    logoutEverywhere: vi.fn(async () => undefined),
     refresh: vi.fn(async () => undefined),
     expire: vi.fn(),
   };
 }
 
-function gate(
-  value: SessionValue,
-  props: { permission?: string | string[]; guest?: boolean } = {},
-) {
+function gate(value: SessionValue, props: { permission?: string | string[] } = {}) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
   );
@@ -64,11 +59,6 @@ describe('RequireAuth', () => {
     expect(screen.getByRole('button', { name: authStrings.signInWithGitHub })).toBeTruthy();
     expect(screen.queryByLabelText(authStrings.guestKeyLabel)).toBeNull();
     expect(screen.queryByText('The app')).toBeNull();
-  });
-
-  it('offers the daily guest key when asked to', () => {
-    gate(session('anon'), { guest: true });
-    expect(screen.getByLabelText(authStrings.guestKeyLabel)).toBeTruthy();
   });
 
   it('says Access denied to a signed-in person without the permission', () => {

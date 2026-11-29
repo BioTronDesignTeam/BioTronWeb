@@ -1792,3 +1792,11 @@
     padding-block: 4rem;
   }
 }
+
+.calendarpage__embed {
+  width: 100%;
+  min-height: 650px;
+  border: 0;
+  border-radius: 12px;
+  background: white;
+}

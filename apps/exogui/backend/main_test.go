@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"io"
 	"net"
 	"net/http"
@@ -89,6 +93,17 @@ func TestServeReportsAServeFailure(t *testing.T) {
 // and Docker restarts it, and the failure reaches Grafana: before, the event
 // flush ran only after a served shutdown, so this path dropped every event.
 func TestRunFailsAndReportsWhenThePortIsTaken(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GITHUB_APP_PRIVATE_KEY", string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})))
+	t.Setenv("GITHUB_APP_ID", "1")
+	t.Setenv("GITHUB_APP_CLIENT_ID", "fixture-client")
+	t.Setenv("GITHUB_APP_CLIENT_SECRET", "fixture-secret")
+	t.Setenv("SESSION_SIGNING_KEY", strings.Repeat("fixture", 8))
+	t.Setenv("COOKIE_SECURE", "false")
+	t.Setenv("OAUTH_CALLBACK_URL", "http://localhost:8081/auth/github/callback")
 	taken, err := new(net.ListenConfig).Listen(t.Context(), "tcp", ":0")
 	if err != nil {
 		t.Fatal(err)

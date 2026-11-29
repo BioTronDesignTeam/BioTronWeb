@@ -11,19 +11,14 @@ import {
 describe('roleOf', () => {
   it('names one role, highest first', () => {
     expect(roleOf({})).toBe('Member');
-    expect(roleOf({ is_manager: true })).toBe('Manager');
-    expect(roleOf({ is_superuser: true, is_manager: true })).toBe('Superuser');
-  });
-
-  it('calls a guest a guest whatever else is set', () => {
-    expect(roleOf({ is_guest: true, is_superuser: true, is_manager: true })).toBe('Guest');
+    expect(roleOf({ is_owner: true })).toBe('Owner');
   });
 });
 
 describe('identityLine', () => {
   it('puts the role after the login', () => {
-    expect(identityLine({ login: 'octocat', is_manager: true })).toBe('@octocat · Manager');
-    expect(identityLine({ login: 'guest-1', is_guest: true })).toBe('@guest-1 · Guest');
+    expect(identityLine({ login: 'octocat', is_owner: true })).toBe('@octocat · Owner');
+    expect(identityLine({ login: 'viewer' })).toBe('@viewer · Member');
   });
 });
 

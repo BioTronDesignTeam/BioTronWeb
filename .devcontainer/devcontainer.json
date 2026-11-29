@@ -8,25 +8,15 @@
     "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
   },
   "forwardPorts": [
-    5173,
     5174,
-    5176,
     5177,
     5178,
-    8080,
     8081,
-    8083,
     8084
   ],
   "portsAttributes": {
-    "5173": {
-      "label": "Auth"
-    },
     "5174": {
       "label": "Exo GUI"
-    },
-    "5176": {
-      "label": "Calendar"
     },
     "5177": {
       "label": "BioTron site"
@@ -34,14 +24,8 @@
     "5178": {
       "label": "Sprinter"
     },
-    "8080": {
-      "label": "Auth API"
-    },
     "8081": {
       "label": "Exo GUI API"
-    },
-    "8083": {
-      "label": "Calendar API"
     },
     "8084": {
       "label": "Sprinter API"

@@ -1,74 +1,66 @@
-# authclient
+# Per-app GitHub authentication
 
-The Go client and middleware every gated backend uses to ask Auth who is
-signed in and what they may do. Import
-`github.com/BioTronDesignTeam/BioTronWeb/go/authclient`. Like
-`go/logclient`, each backend's `go.mod` replaces that path with
-`../../../go/authclient` (and `go/logclient` with `../../../go/logclient`,
-which this module uses), `go.work` lists it, and each backend Dockerfile
-copies `go/authclient/` into the build.
+ExoGUI and Sprinter both call `NewFromEnv(appID, frontendURL)` and mount their
+own handlers using `Mount(mux)`. The shared package handles OAuth/PKCE,
+signed state, sessions, GitHub App installation-token renewal, and route
+middleware. No Auth process or authentication database is required.
 
-The site is public and must not depend on it.
+| App | Required GitHub organization role |
+| --- | --- |
+| ExoGUI `live`, `historical` | Active member or owner |
+| ExoGUI `commands` | Active owner |
+| Sprinter `admin` | Active owner |
 
-```go
-authz := authclient.New(cfg.OAuthManagerURL, "calendar", authclient.WithEvents(events))
+GitHub identifies an owner as membership role `admin`. Repository admins and
+team maintainers are not organization owners. An invitation must be accepted;
+outside collaborators do not count. Each protected request resolves the
+immutable account ID and reads current membership. No role is cached or
+trusted from the session. GitHub errors fail closed with 503.
 
-// Every route under the prefix needs calendar/write.
-mux.Handle("/v1/admin/", authz.Require("write")(admin))
+## Setup
 
-// What the frontend reads to draw itself.
-mux.Handle("GET /v1/auth/status", authz.StatusHandler(
-	[]authclient.StatusField{{Permission: "write", Field: "can_write"}}, nil))
+Create a GitHub App on BioTronDesignTeam, give it Organization permissions →
+Members → Read-only, and install it on the organization. No repository write
+permissions are needed. Configure independent apps/credentials and signing
+keys per application/environment. Keep user authorization token expiration on.
+Webhooks and device flow are not required. Set the callback to the relevant URL:
 
-// Behind Require, the operator who passed.
-operator := authclient.OperatorFrom(r)
-```
+| App | Local callback | Deployed callback |
+| --- | --- | --- |
+| ExoGUI | `http://localhost:8081/auth/github/callback` | `https://exogui.<domain>/api/auth/github/callback` |
+| Sprinter | `http://localhost:8084/auth/github/callback` | `https://sprinter.<domain>/api/auth/github/callback` |
 
-## One call per request
+The backend needs `GITHUB_ORG`, `GITHUB_APP_ID`, `GITHUB_APP_CLIENT_ID`,
+`GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `SESSION_SIGNING_KEY`
+(at least 32 random bytes), `OAUTH_CALLBACK_URL`, `FRONTEND_URL`, and
+`COOKIE_SECURE`. The private key is the complete RSA PEM; literal `\n`
+sequences are supported. Keep credentials out of browser builds. Local
+`.env` uses unprefixed names; Compose/Infisical supports `EXOGUI_*` and
+`SPRINTER_*` equivalents. `deploy/instance-defaults.sh` derives callback URLs
+and secure-cookie settings from `BASE_DOMAIN`.
 
-`Lookup` asks `GET {OAUTH_MANAGER_URL}/v1/session?app=<id>&permission=<key>`
-once, forwarding the request's whole `Cookie` header. Auth answers with the
-operator and a verdict for each permission. A request with no cookie never
-reaches Auth.
+Production uses HTTPS, `__Host-` host-only cookies, HttpOnly and SameSite=Lax.
+Only explicit localhost development permits `COOKIE_SECURE=false`. Cookie
+names, JWT issuers/audiences and signing keys isolate apps, including on
+localhost. The signed session holds an account ID, not permissions or GitHub
+tokens, and expires after eight hours.
 
-An Auth that predates `/v1/session` answers it with 404. The client then asks
-`/auth/me` and one `/v1/check` per permission instead, and treats a session
-that ends between those calls as signed out. That fallback exists only so a
-backend deployed ahead of Auth keeps working.
+## Routes and middleware
 
-There is no cache. Auth promises that a ban or a revoke refuses the very next
-request, and a cache here would weaken that to "within the TTL".
+- `GET /auth/github/login`: signed ten-minute state and PKCE, then GitHub.
+- `GET /auth/github/callback`: validates state, exchanges the code, verifies
+  identity and active role, then redirects to the configured frontend.
+- `POST /auth/logout`: expires this app's browser cookie; requires
+  `X-Requested-With: XMLHttpRequest`. No cross-app/global sign-out exists.
+- `GET /v1/auth/status`: the app's current operator and permission map.
+- `Require(permission)`: protects a whole route prefix, sets the actor, and
+  refuses mutation requests without the same CSRF header.
 
-## Require
-
-| Request | Answer |
-|---|---|
-| Mutating method without `X-Requested-With: XMLHttpRequest` | 403, Auth not asked |
-| No cookie, or Auth refuses the session (401, or 403 for a guest of another tool) | 401 |
-| Signed in without the permission | 403 |
-| Auth unreachable, a client built with no Auth URL, or an answer it cannot read | 503, logged and sent as an Error event |
-| Signed in with the permission | passes, with the session on the request and the login as the request event's actor |
-
-Every backend defaults `OAUTH_MANAGER_URL` to `http://oauth-manager:8080`, so an
-unset value is never "not configured": it dials that address, and an Auth
-that is not there answers as unreachable, with 503.
-
-It never fails open. Wrap a whole route prefix, not single handlers, so a
-route added under it later cannot forget the check.
-
-The default refusal body is `{"error": "<message>"}`, with `"permission"`
-added to a missing-permission 403.
-
-## StatusHandler
-
-Serves `/v1/auth/status`: the operator (left out when no one is signed in),
-one boolean field per permission, `permissions` by name, and the tool's own
-`extra` keys, which never replace those: `operator` stays out for an
-anonymous caller even if `extra` names it. An anonymous caller gets 200 with
-every permission false; only an Auth that cannot answer is 503.
-
-## Tests
-
-`authclienttest.New(t)` starts a stand-in Auth that answers `/v1/session`.
-`SignIn(operator, permissions...)`, `Answer(status)`, and `Calls()` drive it,
-and `Client(appID)` returns a real client pointed at it.
+Signed-out requests return 401, insufficient permissions 403, and GitHub
+outages 503. Unknown permissions are always false. Browser logout cannot
+revoke a copied stateless cookie; rotating that app's signing key revokes all
+its sessions. Removing membership or demoting an owner applies on the next
+protected request regardless of the cookie lifetime. GitHub API rate limits
+apply: every protected request checks membership rather than trusting stale
+owner privileges. The `authclienttest` identity fixture supports middleware regression tests;
+production backends use only `NewFromEnv`. There is no central-service client.

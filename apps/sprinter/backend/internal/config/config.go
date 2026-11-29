@@ -20,9 +20,6 @@ type Config struct {
 	Port string
 	// DatabaseURL owns the sprinter schema and is the only pool that writes.
 	DatabaseURL string
-	// ReadDatabaseURL is a read-only role the agent's tools query. Empty leaves
-	// out the two SQL tools; the bot still answers from the public endpoints.
-	ReadDatabaseURL string
 	// Discord turns the bot on. Off, the token and guild are never read and
 	// no gateway session opens: production cannot reach Discord, and the
 	// admin API must still run there.
@@ -40,32 +37,31 @@ type Config struct {
 	// AgentTimeout bounds one whole question, tool calls included.
 	AgentTimeout time.Duration
 	// PollInterval is how often the scheduler reads Calendar.
-	PollInterval    time.Duration
-	CalendarURL     string
-	OAuthManagerURL string
-	FrontendURL     string
-	CORSOrigins     []string
+	PollInterval         time.Duration
+	GoogleCalendarID     string
+	GoogleCalendarAPIKey string
+	FrontendURL          string
+	CORSOrigins          []string
 }
 
 func Load() Config {
 	discord, discordErr := getbool("SPRINTER_DISCORD_ENABLED")
 	return Config{
-		Discord:         discord,
-		discordErr:      discordErr,
-		Port:            getenv("PORT", "8080"),
-		DatabaseURL:     os.Getenv("DATABASE_URL"),
-		ReadDatabaseURL: os.Getenv("READ_DATABASE_URL"),
-		DiscordToken:    strings.TrimSpace(os.Getenv("DISCORD_TOKEN")),
-		DiscordGuildID:  strings.TrimSpace(os.Getenv("DISCORD_GUILD_ID")),
-		GeminiAPIKey:    strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
-		GeminiModel:     getenv("GEMINI_MODEL", "gemini-2.5-flash"),
-		ThreadMaxTurns:  getint("THREAD_MAX_TURNS", 40),
-		AgentTimeout:    getduration("AGENT_TIMEOUT", 2*time.Minute),
-		PollInterval:    getduration("POLL_INTERVAL", 5*time.Minute),
-		CalendarURL:     trimURL(getenv("CALENDAR_URL", "http://calendar-api:8080")),
-		OAuthManagerURL: trimURL(getenv("OAUTH_MANAGER_URL", "http://oauth-manager:8080")),
-		FrontendURL:     trimURL(getenv("FRONTEND_URL", DefaultFrontendURL)),
-		CORSOrigins:     splitCSV(os.Getenv("CORS_ORIGINS")),
+		Discord:              discord,
+		discordErr:           discordErr,
+		Port:                 getenv("PORT", "8080"),
+		DatabaseURL:          os.Getenv("DATABASE_URL"),
+		DiscordToken:         strings.TrimSpace(os.Getenv("DISCORD_TOKEN")),
+		DiscordGuildID:       strings.TrimSpace(os.Getenv("DISCORD_GUILD_ID")),
+		GeminiAPIKey:         strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		GeminiModel:          getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+		ThreadMaxTurns:       getint("THREAD_MAX_TURNS", 40),
+		AgentTimeout:         getduration("AGENT_TIMEOUT", 2*time.Minute),
+		PollInterval:         getduration("POLL_INTERVAL", 5*time.Minute),
+		GoogleCalendarID:     strings.TrimSpace(os.Getenv("GOOGLE_CALENDAR_ID")),
+		GoogleCalendarAPIKey: strings.TrimSpace(os.Getenv("GOOGLE_CALENDAR_API_KEY")),
+		FrontendURL:          trimURL(getenv("FRONTEND_URL", DefaultFrontendURL)),
+		CORSOrigins:          splitCSV(os.Getenv("CORS_ORIGINS")),
 	}
 }
 
@@ -74,11 +70,6 @@ func Load() Config {
 // and the guards are still worth having.
 func (c Config) ModelEnabled() bool {
 	return c.GeminiAPIKey != ""
-}
-
-// ReadEnabled reports whether the SQL tools have a pool to read through.
-func (c Config) ReadEnabled() bool {
-	return strings.TrimSpace(c.ReadDatabaseURL) != ""
 }
 
 // DiscordEnabled reports whether the bot should open a gateway session.

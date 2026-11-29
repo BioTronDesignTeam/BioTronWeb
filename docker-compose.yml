@@ -1,4 +1,4 @@
-# One instance of the platform: its Postgres, then the five apps.
+# One instance of the platform: its Postgres, then the three apps.
 # Locally the project is `biotron`; `./launch --instance staging` runs the same
 # files as `biotron-staging`, with its own network, volumes, and settings.
 # App .env files are optional for local development. Runtime deployment
@@ -13,12 +13,6 @@ include:
   - path: apps/biotron/docker-compose.yml
     project_directory: apps/biotron
     env_file: ${BIOTRON_ENV_FILE:-/dev/null}
-  - path: apps/calendar/docker-compose.yml
-    project_directory: apps/calendar
-    env_file: ${CALENDAR_ENV_FILE:-/dev/null}
-  - path: apps/auth/docker-compose.yml
-    project_directory: apps/auth
-    env_file: ${AUTH_ENV_FILE:-/dev/null}
   - path: apps/exogui/docker-compose.yml
     project_directory: apps/exogui
     env_file: ${EXOGUI_ENV_FILE:-/dev/null}

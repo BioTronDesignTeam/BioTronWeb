@@ -2,8 +2,6 @@
 # Creates one login role per app, each with data rights in its own schema
 # only:
 #
-#   auth_app       oauth        AUTH_DB_PASSWORD
-#   calendar_app   calendar     CALENDAR_DB_PASSWORD
 #   sprinter_app   sprinter     SPRINTER_DB_PASSWORD
 #
 # Each API connects as its role, which can read and write the rows of its own
@@ -22,19 +20,19 @@
 #
 # A role whose password is not set is skipped, so a laptop whose .env predates
 # the roles keeps working with the owner's URL; ./launch --runtime refuses to
-# deploy without all three.
+# deploy without the Sprinter role.
 set -euo pipefail
 
 owner=${POSTGRES_USER:?POSTGRES_USER is not set}
 db=${POSTGRES_DB:-$owner}
 
-for entry in auth:oauth calendar:calendar sprinter:sprinter; do
-  app=${entry%%:*} schema=${entry#*:}
+configure_sprinter() {
+  local app=sprinter schema=sprinter var role
   var=$(printf '%s' "$app" | tr '[:lower:]' '[:upper:]')_DB_PASSWORD
   role=${app}_app
   if [[ -z ${!var:-} ]]; then
     echo "postgres-roles: $var is not set; skipping $role" >&2
-    continue
+    return 0
   fi
   psql -v ON_ERROR_STOP=1 --no-psqlrc --quiet --username "$owner" --dbname "$db" \
     -v role="$role" -v schema="$schema" -v owner="$owner" -v pw="${!var}" <<'SQL'
@@ -61,7 +59,8 @@ SELECT format('REVOKE ALL ON %I._prisma_migrations FROM %I', :'schema', :'role')
 WHERE to_regclass(format('%I._prisma_migrations', :'schema')) IS NOT NULL
 \gexec
 SQL
-done
+}
+configure_sprinter
 
 # Temporary tables are a foothold for anything that ever runs SQL it did not
 # write; no app uses them. The owner, a superuser, keeps them.

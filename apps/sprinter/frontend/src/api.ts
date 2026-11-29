@@ -9,14 +9,7 @@ import type {
 } from './types';
 
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8084').replace(/\/$/, '');
-export const AUTH_URL = (import.meta.env.VITE_AUTH_URL || 'http://localhost:8080').replace(
-  /\/$/,
-  '',
-);
-export const CALENDAR_URL = (import.meta.env.VITE_CALENDAR_URL || 'http://localhost:8083').replace(
-  /\/$/,
-  '',
-);
+export const AUTH_URL = API_URL;
 
 // Told when an admin request answers 401, so the session is re-checked and
 // the page can say it expired instead of showing the raw refusal.
@@ -85,12 +78,5 @@ export const sprinterApi = {
     ),
   deleteAutomation: (id: string) =>
     request<void>(`/v1/admin/automations/${id}`, { method: 'DELETE' }, true),
-  // The Calendar scopes list is public and unauthenticated, and lives on a
-  // different origin/service entirely, so it bypasses the Sprinter API
-  // helper above rather than being folded into `request`.
-  scopes: async (): Promise<Scope[]> => {
-    const response = await fetch(`${CALENDAR_URL}/v1/scopes`, { credentials: 'omit' });
-    if (!response.ok) throw await failure(response);
-    return response.json() as Promise<Scope[]>;
-  },
+  scopes: () => request<Scope[]>('/v1/admin/calendars', {}, true),
 };

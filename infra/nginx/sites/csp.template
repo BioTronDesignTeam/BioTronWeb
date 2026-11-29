@@ -10,12 +10,12 @@
 #
 # SCRIPTS. Each tool's index.html carries the same inline theme bootstrap,
 # which AGENTS.md keeps there so the dark theme applies before React loads.
-# The four copies are byte-identical, so one SHA-256 hash allows them all and
+# The tool copies are byte-identical, so one SHA-256 hash allows them all and
 # no other inline script: an injected <script> or event handler does not run.
 # Editing the bootstrap changes its hash. infra/tests checks that every inline
 # script of every index.html matches the hash below; compute a new one with
 #
-#   perl -0ne 'print $1 while /<script>(.*?)<\/script>/sg' apps/auth/frontend/index.html |
+#   perl -0ne 'print $1 while /<script>(.*?)<\/script>/sg' apps/exogui/frontend/index.html |
 #     openssl dgst -sha256 -binary | openssl base64
 #
 # and keep the copies identical. .gitattributes keeps index.html LF, as the
@@ -35,17 +35,16 @@
 #   img-src                 same-origin assets, Vite's inlined data: URIs,
 #                           blob: textures of the site's 3D models, and GitHub
 #                           avatars (operator.avatar_url is rendered in the
-#                           account menu of all four authenticated apps).
+#                           account menus of the authenticated apps).
 #   font-src                Tailwind ships no webfont and no frontend links
 #                           Google Fonts; data: covers any future inlined face.
-#   connect-src             each frontend calls its own API and, cross-origin,
-#                           auth.${BASE_DOMAIN}; the public site and Sprinter
-#                           call the calendar API. Enumerated, not wildcarded.
+#   connect-src             each frontend calls its own API. App hostnames are
+#                           enumerated, not wildcarded.
 #                           The site's 3D lighting files are self-hosted
 #                           (apps/biotron/frontend/public/hdri), so no
 #                           third-party origin is listed.
 #   worker-src blob:        Three.js loaders on the public site construct their
 #                           decoder workers from blobs.
-#   frame-src 'none'        no frontend embeds an iframe.
+#   frame-src               the public site's Google Calendar embed.
 #   report-uri, report-to   the edge logs each violation.
-default-src 'self'; script-src 'self' 'sha256-SRsBKnFT7raAfsMsc1moMQx0K/6SZ+7uvHVQ8YD2kQo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://avatars.githubusercontent.com; font-src 'self' data:; connect-src 'self' https://${BASE_DOMAIN} https://www.${BASE_DOMAIN} https://auth.${BASE_DOMAIN} https://exogui.${BASE_DOMAIN} https://calendar.${BASE_DOMAIN} https://sprinter.${BASE_DOMAIN}; worker-src 'self' blob:; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; report-uri /_edge/csp-report; report-to csp
+default-src 'self'; script-src 'self' 'sha256-SRsBKnFT7raAfsMsc1moMQx0K/6SZ+7uvHVQ8YD2kQo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://avatars.githubusercontent.com; font-src 'self' data:; connect-src 'self' https://${BASE_DOMAIN} https://www.${BASE_DOMAIN} https://exogui.${BASE_DOMAIN} https://sprinter.${BASE_DOMAIN}; worker-src 'self' blob:; frame-src https://calendar.google.com; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; report-uri /_edge/csp-report; report-to csp

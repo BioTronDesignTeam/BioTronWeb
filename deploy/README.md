@@ -51,11 +51,11 @@ temporary migration may run them:
 
 - **Networks.** Each instance has its own Docker network, `biotron-<instance>`,
   with a fixed subnet (`10.213.<n>.0/24`; `prod` is 2 and `staging` 1), and
-  the same service aliases (`postgres`, `oauth-manager`, `calendar-api`)
+  the same service aliases (`postgres`, `exogui-api`, `sprinter-bot`)
   inside. A container cannot resolve or reach another instance's. Only Nginx
   joins every instance's network, always at address `.2`, and it reaches the
   apps through aliases that carry the instance name, such as
-  `prod-oauth-manager`.
+  `prod-exogui-api`.
 - **Data.** Each instance runs its own Postgres on its own volume
   (`biotron-<instance>_postgres-data`), with different passwords.
 - **Names and ports.** Container names come from the project, so they never
@@ -73,28 +73,11 @@ of the commit last deployed there, root-owned and free of secrets, and a
 
 ## Database roles
 
-Each app connects to its instance's Postgres as a role of its own, with rights
-to read and write the rows of its own schema and nothing else:
-
-| Role | Schema | Password key |
-| --- | --- | --- |
-| `auth_app` | `oauth` | `AUTH_DB_PASSWORD` |
-| `calendar_app` | `calendar` | `CALENDAR_DB_PASSWORD` |
-| `sprinter_app` | `sprinter` | `SPRINTER_DB_PASSWORD` |
-| `sprinter_reader` | SELECT on four `oauth` tables | `SPRINTER_READER_PASSWORD` |
-
-None of them is a superuser, owns a table, or can change a schema, so a flaw
-in one app cannot reach another app's data or run programs in the database
-container (`COPY ... TO PROGRAM`). The cluster owner, `POSTGRES_USER`
-(`biotron`), owns every schema and runs the migrations only.
-
-On every deploy, before any migration, the `postgres-roles` one-shot service
-runs `infra/postgres/init/*.sh` as the owner. It creates any role that is
-missing, sets each password from Infisical, and grants each app its schema
-and the default privileges that cover every table a migration adds. After each
-app's migrations, the migrate image runs `infra/migrate/grants/<app>.sql`,
-which grants Sprinter's read-only role its tables again. No step is manual,
-including after a restore.
+Sprinter is the only stateful app. `SPRINTER_DB_PASSWORD` configures the
+`sprinter_app` role; migrations use the cluster owner. ExoGUI and Biotron do
+not need a database. `AUTH_DB_PASSWORD`, `CALENDAR_DB_PASSWORD` and
+`SPRINTER_READER_PASSWORD` are retired. Existing schemas/data are retained
+until an operator chooses to archive/remove them after migration.
 
 ## Releasing
 
@@ -219,35 +202,29 @@ tailnet policy above narrow.
 
 ## What Infisical holds
 
-On each host, one project with one environment, the host's instance (`staging`
-or `prod`), and a folder `/deploy` in it. It needs:
+Each environment contains `BASE_DOMAIN`, `POSTGRES_PASSWORD`,
+`SPRINTER_DB_PASSWORD`, and optional database identity settings. The instance
+defaults script derives Sprinter database URLs, frontend URLs, OAuth callback
+URLs and secure-cookie settings.
 
-| Key | What |
-| --- | --- |
-| `BASE_DOMAIN` | `uwbiotron.dev` for staging, `uwbiotron.ca` for production |
-| `POSTGRES_PASSWORD` | The instance's Postgres owner password, which migrations use. `openssl rand -hex 32` |
-| `AUTH_DB_PASSWORD`, `CALENDAR_DB_PASSWORD`, `SPRINTER_DB_PASSWORD` | Each app's own role (see "Database roles"). `openssl rand -hex 32` each |
-| `SPRINTER_READER_PASSWORD` | The read-only `sprinter_reader` role's password. `openssl rand -hex 32` |
-| `AUTH_GITHUB_APP_ID`, `AUTH_GITHUB_APP_CLIENT_ID`, `AUTH_GITHUB_APP_CLIENT_SECRET`, `AUTH_GITHUB_APP_PRIVATE_KEY` | This instance's GitHub App. See "The GitHub App" in `apps/auth/README.md` |
-| `AUTH_SESSION_SIGNING_KEY` | Signs Auth's session cookies. `openssl rand -base64 48`; changing it signs everyone out |
-| `BIOTRON_ENV` | `staging` or `production`. Tags Grafana and PostHog events |
-| `GRAFANA_OTLP_ENDPOINT`, `GRAFANA_OTLP_USER`, `GRAFANA_OTLP_TOKEN` | Optional. Grafana Cloud logs, where every service's events go; see `go/logclient/README.md` |
-| `POSTHOG_API_KEY`, `POSTHOG_HOST` | Optional. PostHog audit events |
-| `SPRINTER_DISCORD_ENABLED` | `true` in staging. Leave unset in production, where Sprinter runs without its bot |
-| `AUTH_SUPERUSER_GITHUB_IDS` | Optional. Numeric GitHub IDs allowed to bootstrap administration |
-| `SPRINTER_DISCORD_TOKEN`, `SPRINTER_DISCORD_GUILD_ID`, `SPRINTER_GEMINI_API_KEY` | Optional. Sprinter's bot and model |
+Each app has independent GitHub credentials: set `EXOGUI_` and `SPRINTER_`
+prefixed `GITHUB_APP_ID`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`,
+`GITHUB_APP_PRIVATE_KEY`, and `SESSION_SIGNING_KEY`. `GITHUB_ORG` defaults to
+BioTronDesignTeam. Use different signing keys per app and environment.
+No cookie Domain is configured. See [the GitHub App setup](../go/authclient/README.md).
 
-`deploy/instance-defaults.sh` derives the rest from these: every app's
-`DATABASE_URL`, as its own role, and the owner's `*_MIGRATE_DATABASE_URL` for
-its migrations, Sprinter's read-only URL, and the domain-dependent URLs, CORS
-lists, and cookie domain. Any compose input with an app prefix, such as
-`AUTH_LOG_LEVEL` or `CALENDAR_DEFAULT_TIMEZONE`, can be set in Infisical too,
-and a value set there always wins over a derived one. The Postgres passwords
-go into URLs unescaped, so use hex; a deploy refuses any other character.
+Sprinter additionally needs its existing Discord/Gemini settings and
+`SPRINTER_GOOGLE_CALENDAR_ID`, `SPRINTER_GOOGLE_CALENDAR_API_KEY` for the
+public Google Calendar. Create the calendar, enable Calendar API and restrict
+the key to that API before enabling announcements. Set the public repository
+variable `GOOGLE_CALENDAR_ID` before building Biotron images; it becomes
+`VITE_GOOGLE_CALENDAR_ID`. Blank configuration produces a clear unavailable
+page and explicit calendar fetch errors, never silent cancellation.
 
-Each GitHub App's callback is
-`https://auth.<BASE_DOMAIN>/api/auth/github/callback`. Use one App per
-instance; never share one between staging and production.
+Optional per-app Grafana/PostHog and logging variables are unchanged.
+`READ_DATABASE_URL`, central Auth URLs, guest keys, custom permission settings
+and the old Calendar URLs are unused. Remove them from Infisical after a
+successful migration, retaining whatever a rollback needs.
 
 ## Bootstrap files
 

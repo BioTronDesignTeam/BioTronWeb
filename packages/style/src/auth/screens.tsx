@@ -8,23 +8,17 @@ function noticeList(notice: SessionNotice | null): AuthNotice[] {
   return [{ content: noticeMessage(notice), tone: notice === 'expired' ? 'info' : 'error' }];
 }
 
-export type SignInScreenProps = {
-  productName: string;
-  description?: ReactNode;
-  /** Offer the daily guest key form. Needs `appId` on the provider. */
-  guest?: boolean;
-};
+export type SignInScreenProps = { productName: string; description?: ReactNode };
 
 /** The sign-in card, with the denied, banned, or expired notice when there is one. */
-export function SignInScreen({ productName, description, guest = false }: SignInScreenProps) {
-  const { login, loginGuest, notice } = useSession();
+export function SignInScreen({ productName, description }: SignInScreenProps) {
+  const { login, notice } = useSession();
   return (
     <AuthScreen
       productName={productName}
       description={description}
       action={{ label: authStrings.signInWithGitHub, onClick: login, icon: 'github' }}
       notices={noticeList(notice)}
-      guestAccess={guest ? { onSubmit: loginGuest } : undefined}
     />
   );
 }
@@ -74,7 +68,6 @@ export type RequireAuthProps = {
   /** Needed to see the page: one key, or a list where any one is enough. */
   permission?: string | readonly string[];
   description?: ReactNode;
-  guest?: boolean;
   children: ReactNode;
 };
 
@@ -83,18 +76,12 @@ export type RequireAuthProps = {
  * sign-in, the outage screen, or Access denied, and the page only once the
  * session holds what it needs.
  */
-export function RequireAuth({
-  productName,
-  permission,
-  description,
-  guest,
-  children,
-}: RequireAuthProps) {
+export function RequireAuth({ productName, permission, description, children }: RequireAuthProps) {
   const { status, can } = useSession();
   if (status === 'loading') return <SessionLoading />;
   if (status === 'unavailable') return <SessionUnavailable productName={productName} />;
   if (status === 'anon')
-    return <SignInScreen productName={productName} description={description} guest={guest} />;
+    return <SignInScreen productName={productName} description={description} />;
   if (permission && !can(permission)) return <AccessDenied productName={productName} />;
   return <>{children}</>;
 }

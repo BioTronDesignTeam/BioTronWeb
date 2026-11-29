@@ -50,46 +50,30 @@ type Check =
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function checkSession(
-  authUrl: string,
-  appId: string | undefined,
-  permissions: readonly string[],
-): Promise<Check> {
+async function checkSession(authUrl: string, permissions: readonly string[]): Promise<Check> {
   try {
-    const query = appId ? `?app=${encodeURIComponent(appId)}` : '';
-    // credentials: 'include' so the cross-origin session cookie is sent.
-    const me = await fetch(`${authUrl}/auth/me${query}`, {
+    const response = await fetch(`${authUrl}/v1/auth/status`, {
       credentials: 'include',
       signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
     });
-    // Only an explicit 401 or 403 means "not signed in" (403 is a guest of
-    // another app). Anything else is an outage, not a sign-out.
-    if (me.status === 401 || me.status === 403) return { kind: 'anon' };
-    if (!me.ok) return { kind: 'error' };
-    const operator = (await me.json()) as SessionOperator;
-
-    const granted: Record<string, boolean> = {};
-    if (appId) {
-      const answers = await Promise.all(
-        permissions.map(async (permission) => {
-          const query = new URLSearchParams({ app: appId, permission });
-          const res = await fetch(`${authUrl}/v1/check?${query}`, {
-            credentials: 'include',
-            signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
-          });
-          if (res.status === 401) return 'anon' as const;
-          if (!res.ok) return 'error' as const;
-          const body = (await res.json()) as { allowed?: boolean };
-          granted[permission] = body.allowed === true;
-          return 'ok' as const;
-        }),
-      );
-      if (answers.includes('anon')) return { kind: 'anon' };
-      if (answers.includes('error')) return { kind: 'error' };
-    }
-    return { kind: 'authed', operator, permissions: granted };
+    if (response.status === 401) return { kind: 'anon' };
+    if (!response.ok) return { kind: 'error' };
+    const body = (await response.json()) as {
+      operator?: SessionOperator;
+      permissions?: Record<string, boolean>;
+    };
+    if (!body.operator) return { kind: 'anon' };
+    if (
+      typeof body.operator.github_id !== 'number' ||
+      typeof body.operator.login !== 'string' ||
+      !body.permissions
+    )
+      return { kind: 'error' };
+    const granted = Object.fromEntries(
+      permissions.map((key) => [key, body.permissions?.[key] === true]),
+    );
+    return { kind: 'authed', operator: body.operator, permissions: granted };
   } catch {
-    // A network or CORS failure is transient.
     return { kind: 'error' };
   }
 }
@@ -100,12 +84,7 @@ async function checkSession(
  * on focus and every ten minutes, and tells an Auth outage (`unavailable`)
  * apart from being signed out.
  */
-export function SessionProvider({
-  authUrl,
-  appId,
-  permissions = [],
-  children,
-}: SessionProviderProps) {
+export function SessionProvider({ authUrl, permissions = [], children }: SessionProviderProps) {
   const base = authUrl.replace(/\/$/, '');
   const permissionKey = permissions.join(',');
   const [state, setState] = useState<State>(() => ({
@@ -128,7 +107,7 @@ export function SessionProvider({
     lastCheck.current = Date.now();
     const wanted = permissionKey ? permissionKey.split(',') : [];
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      const result = await checkSession(base, appId, wanted);
+      const result = await checkSession(base, wanted);
       // A newer check started meanwhile; it owns the state.
       if (run !== generation.current) return;
       if (result.kind === 'authed') {
@@ -155,7 +134,7 @@ export function SessionProvider({
     if (run !== generation.current) return;
     // Keep a live session through an outage; otherwise say Auth is down.
     setState((prev) => (prev.status === 'authed' ? prev : { ...prev, status: 'unavailable' }));
-  }, [base, appId, permissionKey]);
+  }, [base, permissionKey]);
 
   useEffect(() => {
     // Checking with Auth is the external system this effect syncs with.
@@ -187,28 +166,6 @@ export function SessionProvider({
     window.location.href = signInUrl(base, window.location.origin);
   }, [base]);
 
-  const loginGuest = useCallback(
-    async (key: string) => {
-      if (!appId) return false;
-      try {
-        const res = await fetch(`${base}/auth/guest`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ app_id: appId, key }),
-        });
-        if (!res.ok) return false;
-        await refresh();
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [appId, base, refresh],
-  );
-
-  // Ends this session (`/auth/logout`) or every session of this person
-  // (`/auth/logout/everywhere`).
   const endSession = useCallback(
     async (path: string, failed: string) => {
       let res: Response;
@@ -235,11 +192,6 @@ export function SessionProvider({
     () => endSession('/auth/logout', authStrings.signOutFailed),
     [endSession],
   );
-  const logoutEverywhere = useCallback(
-    () => endSession('/auth/logout/everywhere', authStrings.signOutEverywhereFailed),
-    [endSession],
-  );
-
   const dismissNotice = useCallback(() => setState((prev) => ({ ...prev, notice: null })), []);
   const expire = useCallback(() => void refresh(), [refresh]);
 
@@ -256,13 +208,11 @@ export function SessionProvider({
       notice: state.notice,
       dismissNotice,
       login,
-      loginGuest,
       logout,
-      logoutEverywhere,
       refresh,
       expire,
     };
-  }, [state, dismissNotice, login, loginGuest, logout, logoutEverywhere, refresh, expire]);
+  }, [state, dismissNotice, login, logout, refresh, expire]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

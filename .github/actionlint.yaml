@@ -7,3 +7,4 @@
 config-variables:
   - DEPLOY_EDGE
   - DEPLOY_HOST
+  - GOOGLE_CALENDAR_ID

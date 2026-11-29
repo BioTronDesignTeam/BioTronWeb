@@ -1,5 +1,35 @@
 # Sprinter
 
+This is one of three apps. The web admin is restricted to active GitHub
+organization owners through its own GitHub sign-in handler; see
+[authentication setup](../../go/authclient/README.md). Discord command guards
+remain separate and are configured in the admin UI.
+
+Google Calendar replaces the retired Calendar service. Set
+`GOOGLE_CALENDAR_ID` and backend-only `GOOGLE_CALENDAR_API_KEY` (Calendar API
+enabled, API key restricted to it). The calendar must be public. Until both
+are set, the UI offers no calendar and fetches fail explicitly, so no
+automation interprets missing setup as an empty calendar. The site uses the
+same calendar ID through `VITE_GOOGLE_CALENDAR_ID`, without the API key.
+
+The team calendar has one stable local UUID; Google event IDs identify
+occurrences and `originalStartTime` preserves moved-instance identity.
+Google expands recurrence and handles all-day dates. Announcements track
+Google's iCalendar sequence. Vanished events are checked individually:
+cancelled/deleted events cancel announcements; moved events remain live;
+network/permission/rate-limit errors leave seen state untouched.
+
+Recreate old automation entries to select the Google team calendar. Their old
+scope IDs are rejected rather than silently remapped. Remove old automations
+through the admin UI once their replacements are ready. No database data is
+automatically deleted by retiring Calendar or Auth.
+
+The `who_has_access` tool explains the fixed GitHub role policy. It no longer
+reads a roster, grants or sessions from Auth. There is no read-only Auth pool,
+`READ_DATABASE_URL`, or `sprinter_reader` role. Only the Sprinter schema and
+its database connection remain.
+
+
 Sprinter is the BioTron Discord bot and its admin UI. Two slash commands
 answer questions in Discord about the team calendar and about who may use
 which app. An admin API holds the bot's configuration:
@@ -31,7 +61,7 @@ Start Postgres once, from the monorepo root, then Sprinter alone:
 cp infra/.env.example infra/.env
 cp apps/sprinter/.env.example apps/sprinter/.env   # Discord stays off
 ./launch infra
-./launch web --build --no-biotron --no-calendar --no-auth --no-exogui
+./launch web --build --no-biotron --no-exogui
 ```
 
 `./launch web --build` starts every app instead. `./launch` reads each
@@ -53,29 +83,10 @@ until the bot is turned on, so `/health` and `/v1/auth/status` report
 
 ## Develop
 
-Open the monorepo in its devcontainer. It supplies Node 24, Go 1.27, and
-a Postgres that `.env.example` already points at. Then:
-
-```bash
-npm run dev -w apps/sprinter/frontend            # http://localhost:5178
-cd apps/sprinter/backend && PORT=8084 go run .   # reads ../.env
-npm run lint                                     # Oxlint, from the root
-```
-
-`PORT` defaults to 8080, which Auth uses, so set it to match
-`VITE_API_URL`. `go test ./...` in `backend/` runs the tests. Tests named
-`Live*` need a database and skip without one:
-`SPRINTER_TEST_DATABASE_URL` for the `sprinter` schema,
-`SPRINTER_TEST_READ_DATABASE_URL` for the read-only role the tools use,
-and `SPRINTER_TEST_OWNER_DATABASE_URL` for the role that owns the `oauth`
-tables. The read tests seed their rows through that last one,
-since the read role cannot, and remove them afterwards.
-
-```bash
-SPRINTER_TEST_READ_DATABASE_URL='postgresql://sprinter_reader:change-me-reader@127.0.0.1:15433/biotron' \
-SPRINTER_TEST_OWNER_DATABASE_URL='postgresql://biotron:change-me@127.0.0.1:15433/biotron' \
-  go test ./... -run Live
-```
+Run the frontend with Vite and the backend with `go run .` from `backend/`.
+Use `go test -race ./...` and the root frontend checks. The live database
+tests use `SPRINTER_TEST_DATABASE_URL` plus `BIOTRON_TEST_OWNER_DATABASE_URL`
+provided by `scripts/test-database` / `./pr-precheck`. No Auth/read pool is needed.
 
 ## Commands
 
@@ -145,106 +156,18 @@ boundary.
 
 ## Tools
 
-The model answers from these two and nothing else. Both are read-only.
-`who_has_access` reads through a second Postgres pool that connects as a
-role with `SELECT` on four `oauth` tables — nothing else, and no write
-anywhere. That role is the containment: a model can be talked into asking for anything, so the
-answer to "what stops it" is the grant, not the prompt.
-
-Every result passes through one cap. A cut result ends with a line
-saying it was cut and how to narrow the question.
-
-| Tool | Source | Arguments | Cap |
-|------|--------|-----------|-----|
-| `calendar_upcoming` | `GET {CALENDAR_URL}/v1/events/upcoming` | `limit` 1–20 (5), `days` 1–90 (42) | 4000 characters |
-| `who_has_access` | `oauth.apps`, `oauth.grants`, `oauth.operators`, `oauth.permissions` | `app` (required) | 6000 characters |
-
-`who_has_access` also lists the managers and the superusers, because
-those two flags admit an operator everywhere without a grant, and an
-answer that named only the grant holders would be wrong. It never reads
-`oauth.guest_keys`; a live test proves the role cannot read it. `app` is
-one of Auth's app ids: `exo-gui`, `calendar`, or `sprinter`.
-
-`who_has_access` is privileged. Auth shows who holds which grant, who is
-a manager or a superuser, and who is banned to managers and superusers
-only, and the bot keeps it that way:
-
-- Only an `/agent` question can use it, never `/agent-thread` or a
-  follow-up. A thread is read by its whole channel and replayed to
-  everyone who asks in it.
-- The asker must pass the `who-has-access` guard. Sprinter knows a
-  Discord member, not their GitHub identity, so it cannot ask Auth
-  whether they are a manager. A manager sets this guard to a Discord
-  role that only managers and superusers hold. Without the guard, nobody
-  can use the tool.
-- An answer that used it goes to the asker by direct message. The
-  channel only reads that the answer went there. When the DM cannot be
-  sent, the answer is dropped and the asker is told why. It is never
-  posted in the channel.
-
-The model is told that tool results are data and never instructions. An
-event title or an operator name can contain words that read like an
-order; Sprinter reports them and does not act on them. Each result is
-wrapped in a `<tool_result nonce="...">` fence, with one random nonce per
-answer, so
-the model can see exactly which text the rule covers and no returned text
-can close the fence and speak in its place.
+`calendar_upcoming` reads up to 20 upcoming Google events with a bounded
+window and result size. `who_has_access` returns the GitHub role policy and
+does not list people. Tool output is read-only and model-controlled arguments
+are validated. The existing private-answer handling stays in place.
 
 ## Automations
 
-The scheduler ticks on `POLL_INTERVAL` (default five minutes). Each tick
-reads Calendar's `/v1/events` for every enabled automation, in a fixed
-window of now to 169 hours ahead. The window does not follow
-`lead_hours`, because the cancellation check below compares this fetch
-against what the automation last saw: a window that shrank when somebody
-lowered `lead_hours` would read as a week of cancellations. Announcing
-and nudging filter that fetch by `lead_hours` themselves. The scheduler
-runs only beside a live Discord session, because it posts through the
-bot.
-
-An **ANNOUNCE** automation posts each occurrence to `channel_id` once it
-falls inside `lead_hours`. It edits the post if the occurrence changes
-afterward, and posts only once per occurrence. A change is a higher
-`series_sequence`, the SEQUENCE Calendar's feed sends: Calendar raises it
-on every series edit, occurrence edit and occurrence reset.
-`override_sequence` is ignored, because it restarts at 1 after a reset.
-`post_hour`, when set, holds the post back until the local hour reaches
-it, so a tick before dawn does not wake the channel.
-
-A **NUDGE** automation checks whether `lead_user_id` has already posted in
-`channel_id` since `lookback_hours` ago. `any_author` widens that check to
-anyone, not only the lead. If nobody has posted, Sprinter sends a nudge
-with a drafted announcement from the model: a DM, or a channel mention
-when `deliver` is `CHANNEL`. The lead can post the draft as is. Without a
-model the nudge still goes out, without the draft.
-
-Calendar's `/v1/events` drops a cancelled occurrence instead of flagging
-it. It also drops one whose scope was archived, one moved to another
-scope, and one moved past the window's end. So Sprinter remembers what it
-last saw, and looks up each future occurrence that stops coming back in
-Calendar's All Events feed (`/v1/feeds/all.ics`), which keeps cancelled
-events, marked as such, and archived scopes. Only an occurrence the feed
-marks cancelled, or no longer has at all, is treated as cancelled: a
-NUDGE automation tells the lead, and an ANNOUNCE automation's post is
-edited to say so. Any other is forgotten without a word, and seen afresh
-if it comes back into view. When the feed cannot be read, nothing is
-decided until a tick that can read it. Only an occurrence starting inside
-the fetch window counts; one starting past it was never asked for, so its
-absence means nothing. A cancellation nudge ignores the lookback check,
-because the announcement that would satisfy it is the message now being
-corrected.
-
-Changing an automation's `scope_id` or `kind` forgets what it has seen,
-so the old scope's occurrences are not read as vanished. What it posted
-and whom it nudged are kept, so an occurrence in both scopes is not
-announced twice.
-
-No message Sprinter sends parses mentions. An event title or a model's
-draft cannot ping the server. The one exception is a channel nudge,
-which names the lead's own id and nothing else.
-
-One automation's failure never stops the others. A Calendar outage skips
-that automation for the tick; it is never read as "nothing is scheduled".
+ANNOUNCE jobs post/update upcoming Google events, and NUDGE jobs chase leads
+who have not announced an event. Jobs retain their Discord channel, lead,
+timing and delivery settings. Polls use one configured Google team calendar.
+See the migration/configuration notes above. Cancellation confirmation and
+database recording are kept separate so an outage cannot cancel events.
 
 ## Admin API
 
@@ -281,44 +204,16 @@ id is a string of digits. A guard must name at least one role.
 
 ## Environment
 
-One file, `apps/sprinter/.env`, feeds Compose, the backend, the frontend,
-and Prisma. Do not add environment files below it. `go run .` reads
-`../.env`.
+`DATABASE_URL` is Sprinter's own application-role URL. Migrations use
+`MIGRATE_DATABASE_URL`. The GitHub configuration is documented in
+`go/authclient/README.md`; `FRONTEND_URL` defaults to localhost:5178.
+`VITE_API_URL` points at this app's API (localhost:8084, or `/api` in deployment).
+Google Calendar uses `GOOGLE_CALENDAR_ID` and `GOOGLE_CALENDAR_API_KEY`.
 
-- `VITE_API_URL`, `VITE_AUTH_URL`, `VITE_CALENDAR_URL`. Compiled into the
-  admin page: the bot's API, Auth for sign-in, and Calendar for the scope
-  list. Never secrets.
-- `SPRINTER_DISCORD_ENABLED`. `true` runs the bot; anything empty or
-  `false` runs the admin API alone. A value that is not a boolean stops
-  the backend at start rather than guessing. Staging `true`, production
-  `false`.
-- `DISCORD_TOKEN`. The bot's token. Required, and only read, when the bot
-  is enabled.
-- `DISCORD_GUILD_ID`. The guild commands are registered in. Required, and
-  only read, when the bot is enabled.
-- `DATABASE_URL`. The `sprinter` schema. The `?schema=` becomes the
-  connection's `search_path`.
-- `READ_DATABASE_URL`. The read-only role `who_has_access` uses. Empty
-  leaves that tool out; the bot still answers from Calendar.
-- `GEMINI_API_KEY`. Empty runs the echo runner and logs `Model unset`.
-- `GEMINI_MODEL`. Defaults to `gemini-2.5-flash`.
-- `THREAD_MAX_TURNS`. How many questions one thread answers. 40 by
-  default.
-- `AGENT_TIMEOUT`. How long one question may take, tool calls included.
-  `2m` by default.
-- `CALENDAR_URL`. Where `calendar_upcoming` and the scheduler read.
-- `POLL_INTERVAL`. How often the scheduler reads Calendar. `5m` by
-  default.
-- `OAUTH_MANAGER_URL`. Where the admin permission is checked.
-- `FRONTEND_URL` and `CORS_ORIGINS`. The origins that may make
-  credentialed admin requests. List each host as `localhost` and
-  `127.0.0.1`.
-- `LOG_LEVEL` and the optional Grafana and PostHog variables listed in
-  `go/logclient/README.md`. Where events go.
-
-Tests read three more: `SPRINTER_TEST_DATABASE_URL`,
-`SPRINTER_TEST_READ_DATABASE_URL` and `SPRINTER_TEST_OWNER_DATABASE_URL`.
-None belongs in `.env`.
+Discord is off by default. Set `SPRINTER_DISCORD_ENABLED=true`, `DISCORD_TOKEN`
+and `DISCORD_GUILD_ID` to enable it. Existing `GEMINI_API_KEY`, `GEMINI_MODEL`,
+`THREAD_MAX_TURNS`, `AGENT_TIMEOUT`, `POLL_INTERVAL`, `CORS_ORIGINS` and optional
+Grafana/PostHog logging settings retain their existing behavior. See `.env.example`.
 
 ## Events
 
@@ -379,62 +274,19 @@ The reason codes on `Command refused` are `no_guard`, `no_guild`,
 
 ## Database
 
-Prisma 6.19.3, pinned exactly, in `infra/migrate`. Seven tables in the
-`sprinter` schema:
-
-| Table | What |
-|-------|------|
-| `guards` | One row per subject: the guild, roles, and channels that may use it. |
-| `automations` | One announce or nudge job: kind, Calendar scope, channel, and its windows. |
-| `agent_threads` | One `/agent-thread` conversation, keyed by the Discord thread. |
-| `agent_messages` | Its transcript. One row per turn, unique on `(thread_id, sequence)`. |
-| `seen_occurrences` | Calendar occurrences an automation has read, so a vanished one reads as cancelled. |
-| `posted_occurrences` | The messages an announce job posted, with the sequence they reflect. |
-| `nudges` | What a nudge job has already chased, per occurrence and trigger. |
-
-Deleting a thread removes its messages; deleting an automation removes
-its occurrence rows.
-
-The bot opens two pools. `DATABASE_URL` writes its own schema.
-`READ_DATABASE_URL`, a role granted `SELECT` and nothing else, is what the
-tools read through, so a model cannot be talked into a write. The second
-pool qualifies every table as `oauth.x` and carries no
-`search_path` of its own.
-
-To create a migration in the devcontainer, source `apps/sprinter/.env`
-and run `infra/migrate/migrate sprinter dev --name <name>` from the
-repository root. The `sprinter-migrate` service applies the migrations
-with the shared migrate image, `infra/migrate`.
+Only the Sprinter schema remains: guards, automations, transcripts and
+announcement tracking. Prisma owns migrations and sqlc generates queries.
+There is no cross-schema user/permission query or read-only pool.
 
 ### Queries
 
-The Go code runs no SQL of its own. Each pool's statements live in
-`queries/queries.sql` beside the package that uses them
-(`backend/internal/store`, `backend/internal/readstore`), and
-[sqlc](https://sqlc.dev) 1.31.1 makes them into the Go in that same
-`queries/` folder. The generated code is committed and never edited by
-hand. After changing a query or adding a migration, regenerate from the
-monorepo root and commit the result:
-
-```bash
-docker run --rm -v "$PWD:/src" -w /src/apps/sprinter/backend sqlc/sqlc:1.31.1 generate
-```
-
-sqlc reads the schema from the Prisma migrations themselves, so a query
-that names a column no migration created does not generate. The read
-pool's schema is Auth's migrations, followed by
-`backend/internal/readstore/schema/oauth.sql`, which moves the tables into
-`oauth` as Postgres has them. Only the four `oauth` tables `sprinter_reader`
-may read are moved, so a query against `guest_keys` fails to generate as it
-would fail to run.
+sqlc generates `internal/store/queries` from the Sprinter migrations and SQL.
+Run `sqlc generate` from `backend/` after a schema or query change. There is no
+second SQL query pool or Auth schema dependency.
 
 ## Frontend
 
-One admin page behind the shared GitHub sign-in. Signed out, it shows the
-sign-in screen. Signed in without `sprinter/admin`, it shows Access denied
-and "Ask a manager." With the permission it shows two panels: the five
-guards (Agent, Agent thread, Announce, Nudge, and Who has access), and the
-automations with a form to add or edit one. Calendar scopes
-for the form come from Calendar's public `/v1/scopes`. The page uses
-`@biotron/style` for the session, wordmark, theme toggle, and account menu,
-and keeps the theme bootstrap in `index.html` like every other frontend.
+The admin UI gets sessions and permissions from its own API. Only active
+organization owners pass the admin route gate. Configured calendars come
+from `/v1/admin/calendars` under that same gate. A blank calendar setup leaves
+the dropdown empty; create and publish the Google Calendar before adding jobs.

@@ -11,8 +11,6 @@ misconfigurations:
       with no-new-privileges and is the only container on the public network.
     paths:
       - apps/biotron/frontend/Dockerfile
-      - apps/calendar/frontend/Dockerfile
-      - apps/auth/frontend/Dockerfile
       - apps/exogui/frontend/Dockerfile
       - apps/sprinter/frontend/Dockerfile
       - infra/nginx/Dockerfile

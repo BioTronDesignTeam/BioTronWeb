@@ -34,7 +34,7 @@ type gated struct {
 	// which a daily guest key holds.
 	historical *http.ServeMux
 	// commands is /v1/commands/: anything that moves or stops the hardware.
-	// Needs `commands`, which a guest never holds, and X-Requested-With on
+	// Needs owner-only `commands` and X-Requested-With on
 	// every mutating request.
 	commands *http.ServeMux
 }
@@ -43,6 +43,7 @@ type gated struct {
 // same middleware stack.
 func newHandler(frontendURL string, events httplog.Sink, authz *authclient.Client, extra func(*http.ServeMux, gated)) http.Handler {
 	mux := http.NewServeMux()
+	authz.Mount(mux)
 
 	// /health is public on purpose: anything that checks the API may poll it,
 	// and it reveals nothing.

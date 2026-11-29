@@ -29,18 +29,18 @@ what, and how a host is set up, deployed, migrated, and rotated, is in
 
 ## Instances and networks
 
-An instance is one Compose project holding its Postgres and five apps:
+An instance is one Compose project holding its Postgres and three apps:
 `biotron` on a laptop, `biotron-<instance>` from
 `./launch --instance <instance>`. Each has its own network,
 `biotron-<instance>` (`biotron` on a laptop), its own volumes, and, when named,
 no host ports.
 
 - Inside an instance's network the services keep their plain aliases:
-  `postgres`, `oauth-manager`, `calendar-api`, `biotron-web`,
+  `postgres`, `sprinter`, `exogui-api`, `biotron-web`,
   and so on. Apps reach each other and their database by
   these names, and cannot see any other instance.
 - Every web and API service also carries an instance-qualified alias, such as
-  `staging-oauth-manager`, for the edge.
+  `staging-sprinter`, for the edge.
 - The edge project has a private network, `EDGE_SUBNET` (default
   `10.213.255.0/29`), holding only cloudflared and Nginx. `./launch edge` also
   attaches Nginx to the network of every instance named in `EDGE_SITES`,
@@ -69,8 +69,6 @@ When Nginx starts, `nginx/docker-entrypoint.d/40-biotron-sites.sh` renders
 | Hostname | Frontend | `/api/` backend |
 |----------|----------|------------------|
 | `uwbiotron.ca` | `prod-biotron-web:80` | none |
-| `calendar.uwbiotron.ca` | `prod-calendar-web:80` | `prod-calendar-api:8080` |
-| `auth.uwbiotron.ca` | `prod-oauth-web:80` | `prod-oauth-manager:8080` |
 | `exogui.uwbiotron.ca` | `prod-exogui-web:80` | `prod-exogui-api:8080` |
 | `sprinter.uwbiotron.ca` | `prod-sprinter-web:80` | `prod-sprinter:8080` |
 
@@ -209,48 +207,12 @@ for the deployment workflow and GHCR image tags.
 
 ## Database roles
 
-The cluster owner, `POSTGRES_USER` (`biotron`), owns every schema and table
-and runs the migrations. Each app connects as a role of its own, which can
-read and write the rows of its own schema and nothing else:
-
-| Role | Schema | Password |
-|------|--------|----------|
-| `auth_app` | `oauth` | `AUTH_DB_PASSWORD` |
-| `calendar_app` | `calendar` | `CALENDAR_DB_PASSWORD` |
-| `sprinter_app` | `sprinter` | `SPRINTER_DB_PASSWORD` |
-
-`postgres/init/05-app-roles.sh` makes them. The postgres image runs it once on
-a fresh cluster; the `postgres-roles` one-shot service runs it again, with
-`10-sprinter-reader.sh`, every time the instance starts, before any migration.
-So an existing cluster gets new roles, and a password changed in Infisical (or
-`infra/.env`) reaches the database on the next deploy (or `./launch infra`).
-Default privileges give each app every table its migrations add.
-
-On a laptop, a role whose password `infra/.env` leaves empty is not made, and
-that app's `.env` must use the owner's URL instead. A deployment refuses to
-start without all three.
-
-## Read-only role for Sprinter
-
-Sprinter's `who_has_access` tool reads four `oauth` tables, which Auth owns,
-through a dedicated role, `sprinter_reader`. What keeps it read-only is its
-grants: SELECT on those tables and nothing else, no other schema, and no
-temporary tables.
-`default_transaction_read_only` is set too, as a second guard that the role
-could turn off.
-
-`postgres/init/10-sprinter-reader.sh` makes the role, and `postgres-roles`
-runs it on every start. The table grants are made again after each Auth
-migration, by `migrate/grants/auth.sql`, because on a fresh cluster the tables
-do not exist until then, and a migration that recreates a table drops its
-grant. Nothing is run by hand, after a
-restore included: the deploy that follows makes them.
-
-The grants name tables, with no default privileges: in `oauth`, `operators`,
-`apps`, `permissions`, and `grants`, never `guest_keys`, which holds the daily Exo guest key in plaintext and must never
-be readable outside Auth. A new table for the tools needs a line in both the
-script and the grants file; `tests/test-database-roles.py` checks what the
-role can read.
+Only Sprinter has a schema. `sprinter_app` reads/writes its tables; migrations
+run as the owner. Set `SPRINTER_DB_PASSWORD` and the owner's
+`POSTGRES_PASSWORD`. The role script is idempotent and rotates the login
+password on deployment. It grants no DDL, superuser or temporary-table rights.
+Retired Auth/Calendar schemas are not dropped automatically; back them up and
+retire them separately after accepting the migration.
 
 ## Postgres major upgrades
 

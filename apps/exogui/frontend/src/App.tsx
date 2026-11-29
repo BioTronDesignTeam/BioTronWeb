@@ -32,7 +32,7 @@ function Telemetry() {
 
 function App() {
   return (
-    <RequireAuth productName={PRODUCT_NAME} permission={EXO_PERMISSIONS} guest>
+    <RequireAuth productName={PRODUCT_NAME} permission={EXO_PERMISSIONS}>
       <Telemetry />
     </RequireAuth>
   );

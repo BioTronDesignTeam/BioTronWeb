@@ -3,14 +3,10 @@ import { createContext, useContext } from 'react';
 /** Who is signed in, exactly as Auth's `GET /auth/me` sends it. */
 export type SessionOperator = {
   github_id: number;
+  is_owner?: boolean;
   login: string;
   name: string;
   avatar_url: string;
-  is_superuser?: boolean;
-  is_manager?: boolean;
-  is_staff?: boolean;
-  is_guest?: boolean;
-  guest_app_id?: string;
 };
 
 /**
@@ -40,12 +36,8 @@ export type SessionValue = {
   dismissNotice: () => void;
   /** Sends the browser to GitHub through Auth, then back here. */
   login: () => void;
-  /** Resolves true when Auth accepted the daily guest key. Needs `appId`. */
-  loginGuest: (key: string) => Promise<boolean>;
   /** Throws with a shared message when Auth did not end the session. */
   logout: () => Promise<void>;
-  /** Ends every session this person holds, on every device. Members only, not guests. */
-  logoutEverywhere: () => Promise<void>;
   refresh: () => Promise<void>;
   /** Call when an API answered 401: re-checks, and says the session expired. */
   expire: () => void;

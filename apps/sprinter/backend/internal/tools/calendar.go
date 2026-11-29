@@ -5,11 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/calendar"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/model"
 )
 
@@ -19,24 +18,12 @@ const calendarCap = 4000
 // occurrences count as upcoming is Calendar's rule, decided there once; this
 // tool asks the question rather than reimplementing the answer.
 type CalendarUpcoming struct {
-	CalendarURL string
+	Client *calendar.Client
 }
 
 type calendarArgs struct {
 	Limit *int `json:"limit"`
 	Days  *int `json:"days"`
-}
-
-// occurrence is the part of Calendar's event object this tool reports. The
-// endpoint returns more; a description would fill the cap on its own.
-type occurrence struct {
-	Title     string    `json:"title"`
-	ScopePath string    `json:"scope_path"`
-	StartsAt  time.Time `json:"starts_at"`
-	EndsAt    time.Time `json:"ends_at"`
-	Location  string    `json:"location"`
-	URL       string    `json:"url"`
-	AllDay    bool      `json:"all_day"`
 }
 
 func (t CalendarUpcoming) Spec() model.ToolSpec {
@@ -57,9 +44,6 @@ func (t CalendarUpcoming) Spec() model.ToolSpec {
 }
 
 func (t CalendarUpcoming) Run(ctx context.Context, args json.RawMessage) (string, error) {
-	if t.CalendarURL == "" {
-		return "", errors.New("no Calendar URL is configured")
-	}
 	var parsed calendarArgs
 	if err := decode(args, &parsed); err != nil {
 		return "", err
@@ -73,24 +57,20 @@ func (t CalendarUpcoming) Run(ctx context.Context, args json.RawMessage) (string
 		return "", fmt.Errorf("days %w", err)
 	}
 
-	query := url.Values{}
-	query.Set("limit", strconv.Itoa(limit))
-	query.Set("days", strconv.Itoa(days))
-	body, err := fetchJSON(ctx, t.CalendarURL+"/v1/events/upcoming?"+query.Encode())
+	if t.Client == nil {
+		return "", errors.New("google calendar is not configured")
+	}
+	now := time.Now()
+	occurrences, err := t.Client.Occurrences(ctx, "", now, now.AddDate(0, 0, days))
 	if err != nil {
 		return "", err
 	}
-	var events []occurrence
-	if err := json.Unmarshal(body, &events); err != nil {
-		return "", fmt.Errorf("calendar answered something this tool cannot read: %w", err)
+	if len(occurrences) > limit {
+		occurrences = occurrences[:limit]
 	}
-	if len(events) == 0 {
-		return fmt.Sprintf("No events in the next %d days.", days), nil
-	}
-
 	var out strings.Builder
-	fmt.Fprintf(&out, "%d events in the next %d days, soonest first.\n", len(events), days)
-	for _, event := range events {
+	fmt.Fprintf(&out, "%d events in the next %d days, soonest first.\n", len(occurrences), days)
+	for _, event := range occurrences {
 		fmt.Fprintf(&out, "- %s | calendar: %s | starts: %s | ends: %s",
 			event.Title, fallback(event.ScopePath, "unknown"),
 			stamp(event.StartsAt), stamp(event.EndsAt))

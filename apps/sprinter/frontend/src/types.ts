@@ -48,9 +48,8 @@ export interface SprinterStatus {
   discord_enabled?: boolean;
 }
 
-// Copied from apps/calendar/frontend/src/types.ts — this is the exact shape
-// GET /v1/scopes on the Calendar API returns, and the dropdown needs the full
-// shape (path, in particular) to label nested scopes usefully.
+// The configured Google Calendar option returned by the Sprinter API.
+// The existing scope fields keep saved automation configuration compatible.
 export type ScopeKind = 'TEAM' | 'PROJECT' | 'SUBTEAM';
 export type ScopeStatus = 'ACTIVE' | 'ARCHIVED';
 
