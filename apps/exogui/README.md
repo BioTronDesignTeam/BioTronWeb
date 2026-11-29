@@ -37,7 +37,8 @@ cd apps/exogui/backend && PORT=8081 go run . # http://localhost:8081, reads ../.
 npm run lint                                 # Oxlint, from the root
 ```
 
-The backend defaults to port 8080, which Auth uses, so pass `PORT=8081`.
+The native backend defaults to 8081. Dev, built preview, and Compose share
+frontend port 5174; run one mode at a time. Vite refuses a busy port.
 
 ## Environment
 

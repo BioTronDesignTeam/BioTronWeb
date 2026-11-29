@@ -53,7 +53,7 @@ cp apps/biotron/.env.example apps/biotron/.env
 `./scripts/launch web --build` starts every app instead. `./scripts/launch` reads each
 app's `.env`; plain `docker compose` from the root does not.
 
-The site is at http://localhost:5177, bound to `127.0.0.1`. The image builds
+The site is at http://localhost:5173, bound to `127.0.0.1`. The image builds
 from the repository root so that it can see `packages/style`. The calendar
 page shows its unavailable state until a public Google Calendar ID is set.
 
@@ -63,13 +63,14 @@ Run `mise install` and `mise run setup` at the repository root, then
 `npm run build -w packages/style`. For frontend development:
 
 ```bash
-npm run dev -w apps/biotron/frontend      # http://localhost:5180
+npm run dev -w apps/biotron/frontend      # http://localhost:5173
 npm run build -w apps/biotron/frontend    # tsc, then vite build
 npm run lint                           # Oxlint, from the root
 ```
 
-The dev server takes 5180, not 5177, because Compose uses 5177 and
-Vite runs with `strictPort`.
+Dev, built preview, and Compose all use 5173. Run one mode at a time;
+`strictPort` makes a conflict fail rather than silently changing the URL.
+Port 8080 is reserved for a future API; this site has no backend.
 
 Verify a Three.js change in the rebuilt container, in a real browser. Scroll
 to the stop the change touches and hold there; `three/CameraPath.ts` sets
@@ -82,7 +83,7 @@ transform on both makes the first scrolled pixel jump.
 One file, `apps/biotron/.env`, feeds Compose and Vite. `vite.config.ts` sets
 `envDir` one folder up so that the dev server reads it too.
 
-- `WEB_PORT` is the host port of `biotron-web`. Default `5177`.
+- `WEB_PORT` is the host port of `biotron-web`. Default `5173`.
 - `VITE_GOOGLE_CALENDAR_ID` identifies the public team calendar to embed.
 
 The calendar ID is compiled into the bundle. Compose passes it as a

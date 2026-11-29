@@ -13,7 +13,7 @@ type Config struct {
 
 func Load() Config {
 	return Config{
-		Port:        getenv("PORT", "8080"),
+		Port:        getenv("PORT", "8081"),
 		FrontendURL: getenv("FRONTEND_URL", "http://localhost:5174"),
 	}
 }

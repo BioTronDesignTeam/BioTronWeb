@@ -102,11 +102,15 @@ repository. Do not add a `status` app, edge hostname, or redirect here.
 
 | App | Frontend | API |
 |---|---|---|
+| `biotron` | `5173` | `8080` reserved (no API yet) |
 | `exogui` | `5174` | `8081` |
-| `biotron` | `5177` | n/a |
-| `sprinter` | `5178` | `8084` |
+| `sprinter` | `5175` | `8082` |
+| `packages/style` (development only) | `5176` | n/a |
 
-- `5175` and `8082` were Status's. Leave them unused.
+- Vite dev, built preview, and Compose use the same frontend ports. Run one
+  mode per app at a time. Keep `strictPort: true` so a conflict fails clearly
+  instead of silently moving to another port.
+- `8080` is reserved for a future Biotron API; do not add a placeholder service.
 - Move any other host port only by updating this table, the README, and every
   app that names the port, in one change.
 - Only host ports follow this table. Every container listens on `8080`

@@ -63,7 +63,18 @@ class RuntimeConfigTests(unittest.TestCase):
         self.env.update(DATABASE_PASSWORDS)
 
     def test_no_env_files_required_to_parse_or_stop_web(self):
-        self.assertEqual(len(self.config()['services']), 8)
+        services = self.config()['services']
+        self.assertEqual(len(services), 8)
+        # Canonical host ports differ from the containers' fixed listeners.
+        ports = {'biotron-web': (5173, 80), 'exogui-web': (5174, 80),
+                 'sprinter-web': (5175, 80), 'exogui-api': (8081, 8080),
+                 'sprinter-bot': (8082, 8080)}
+        for name, (host, target) in ports.items():
+            binding = services[name]['ports'][0]
+            self.assertEqual((binding['host_ip'], int(binding['published']), binding['target']),
+                             ('127.0.0.1', host, target), name)
+        self.assertNotIn(8080, [int(port['published']) for service in services.values()
+                               for port in service.get('ports', [])])
         self.run_command('./scripts/launch', 'stop', 'web', '--runtime', '--dry-run')
 
     def test_database_and_public_config_are_isolated(self):

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/BioTronDesignTeam/BioTronWeb/go/logclient"
 	"github.com/BioTronDesignTeam/BioTronWeb/go/logclient/httplog"
@@ -145,7 +146,9 @@ func OperatorFrom(r *http.Request) *Operator {
 // unavailable answers 503 for an Auth that could not answer, and says so on
 // stdout and as an Error event: the response alone does not say why.
 func (c *Client) unavailable(w http.ResponseWriter, r *http.Request, permission string, err error) {
-	log.Printf("authorization check for %s failed: %v", c.appID, err)
+	message := strings.ReplaceAll(err.Error(), "\r", "")
+	message = strings.ReplaceAll(message, "\n", " ")
+	log.Printf("authorization check for %q failed: %q", c.appID, message)
 	payload := map[string]any{"error": err.Error()}
 	if permission != "" {
 		payload["permission"] = permission

@@ -114,7 +114,7 @@ export function seoPages(): Plugin {
       config = resolved;
       const env = loadEnv(resolved.mode, resolved.envDir || resolved.root, 'VITE_');
       // The default only suits a local preview. A deployment must set the real address, or every canonical points at localhost.
-      siteUrl = env.VITE_SITE_URL || 'http://localhost:5177';
+      siteUrl = env.VITE_SITE_URL || 'http://localhost:5173';
       googleVerification = env.VITE_GOOGLE_SITE_VERIFICATION || undefined;
     },
     // index.html carries a marker in place of its head tags, in the dev server and the build alike.
