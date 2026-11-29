@@ -1,6 +1,6 @@
 module github.com/BioTronDesignTeam/BioTronWeb/apps/calendar/backend
 
-go 1.27.3
+go 1.27.4
 
 require (
 	github.com/BioTronDesignTeam/BioTronWeb/go/authclient v0.0.0
