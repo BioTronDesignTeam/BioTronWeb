@@ -99,9 +99,35 @@ func TestAllowedOrigins(t *testing.T) {
 	if got := config.AllowedOrigins(); !slices.Equal(got, want) {
 		t.Fatalf("AllowedOrigins() = %q, want %q", got, want)
 	}
-	// An empty list would shut the admin page out of its own API, so the
-	// default always stands in.
-	if got := (Config{}).AllowedOrigins(); !slices.Equal(got, []string{DefaultFrontendURL}) {
-		t.Fatalf("AllowedOrigins() = %q", got)
+	cases := []struct {
+		name   string
+		config Config
+		want   []string
+	}{
+		{name: "empty config", want: want},
+		{name: "local default", config: Config{FrontendURL: DefaultFrontendURL}, want: want},
+		{name: "local default trailing slash", config: Config{FrontendURL: DefaultFrontendURL + "/"}, want: want},
+		{
+			name:   "production frontend",
+			config: Config{FrontendURL: "https://sprinter.example.com/"},
+			want:   []string{"https://sprinter.example.com"},
+		},
+		{
+			name:   "explicit local allow-list",
+			config: Config{FrontendURL: DefaultFrontendURL, CORSOrigins: []string{DefaultFrontendURL}},
+			want:   []string{DefaultFrontendURL},
+		},
+		{
+			name:   "explicit production allow-list",
+			config: Config{CORSOrigins: []string{"https://sprinter.example.com"}},
+			want:   []string{"https://sprinter.example.com"},
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if got := testCase.config.AllowedOrigins(); !slices.Equal(got, testCase.want) {
+				t.Fatalf("AllowedOrigins() = %q, want %q", got, testCase.want)
+			}
+		})
 	}
 }

@@ -105,7 +105,7 @@ const DefaultFrontendURL = "http://localhost:5175"
 
 // AllowedOrigins are the origins that may make credentialed admin requests.
 // It never returns an empty list: an empty list would shut the admin page
-// out of its own API, so the default origin stands in.
+// out of its own API, so both forms of the local default stand in.
 func (c Config) AllowedOrigins() []string {
 	seen := map[string]bool{}
 	var out []string
@@ -117,7 +117,10 @@ func (c Config) AllowedOrigins() []string {
 		}
 	}
 	if len(out) == 0 {
-		return []string{DefaultFrontendURL}
+		return []string{DefaultFrontendURL, "http://127.0.0.1:5175"}
+	}
+	if len(c.CORSOrigins) == 0 && len(out) == 1 && out[0] == DefaultFrontendURL {
+		out = append(out, "http://127.0.0.1:5175")
 	}
 	return out
 }

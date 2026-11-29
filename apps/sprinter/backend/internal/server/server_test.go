@@ -367,6 +367,14 @@ func TestRouting(t *testing.T) {
 			},
 		},
 		{
+			name: "status with the loopback IP origin", method: http.MethodGet, path: "/v1/auth/status",
+			headers: map[string]string{"Origin": "http://127.0.0.1:5175"},
+			status:  200, header: map[string]string{
+				"Vary": "Origin", "Access-Control-Allow-Origin": "http://127.0.0.1:5175",
+				"Access-Control-Allow-Credentials": "true",
+			},
+		},
+		{
 			name: "status with another origin", method: http.MethodGet, path: "/v1/auth/status",
 			headers: map[string]string{"Origin": "http://evil.example"}, status: 200,
 			header: map[string]string{"Vary": "Origin", "Access-Control-Allow-Origin": ""},
