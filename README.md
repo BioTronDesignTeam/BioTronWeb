@@ -63,7 +63,7 @@ in exactly one place so it cannot drift:
 | Tailwind | 4.3 | root `package.json`; an app opts in by importing it |
 | Type packages | React 19.2, Node 24 | root `package.json` |
 | Prisma | 6.19.3 | `infra/migrate/package.json`, exact |
-| Go | 1.27.3 | every `go.mod`, `go.work`, every backend Dockerfile |
+| Go | 1.27.4 | every `go.mod`, `go.work`, every backend Dockerfile |
 | Base images | Node 24.22.2, Nginx 1.30.6 (stable), distroless static for the Go APIs | each Dockerfile's `FROM` line, by version and digest; `scripts/check-images` keeps the devcontainer's Go and Node equal to production's |
 | golangci-lint, sqlc, actionlint, zizmor, TruffleHog | 2.15.0, 1.31.1, 1.7.12, 1.31.1, 3.97.4 | `.devcontainer/Dockerfile` `FROM` lines; CI reads them there |
 | govulncheck | 1.9.0 | `.devcontainer/Dockerfile` `ARG` line, with its module hash; CI reads it there |
