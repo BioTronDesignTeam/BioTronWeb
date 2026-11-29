@@ -14,9 +14,7 @@
 # updates skip the wait.
 #
 # Not updated by Dependabot: the Go version on the `go` line of each go.mod
-# and go.work (README.md owns it). Tool versions that CI shares with the
-# devcontainer live on the FROM lines of .devcontainer/Dockerfile, which the
-# docker entry below updates, and the workflows read them from there.
+# and go.work (mise.toml owns it). Tool versions are pinned in mise.toml.
 version: 2
 updates:
   # The two backends and the shared modules under go/ (logclient,
@@ -87,15 +85,12 @@ updates:
       actions:
         patterns: ["*"]
 
-  # The base images of every Dockerfile, and the tool images that the
-  # devcontainer copies its binaries from. Dependabot moves the Go image and
-  # golangci-lint of .devcontainer/Dockerfile in one pull request, which
-  # matters: golangci-lint must understand the export data of that Go.
+  # The base images of every Dockerfile. Update mise.toml's Go and Node
+  # alongside them; check-images rejects a toolchain mismatch.
   # Node stays on 24 to match @types/node, and a Postgres major needs a
   # dump and restore, so neither takes a major update here.
   - package-ecosystem: docker
     directories:
-      - /.devcontainer
       - /apps/*/backend
       - /apps/*/frontend
       - /infra/migrate
@@ -115,14 +110,13 @@ updates:
   # The images that the compose files run as they are: Postgres, cloudflared
   # (infra/edge), and Infisical's Postgres and Redis (infra/infisical), each
   # pinned by version and digest (scripts/check-images); Dependabot moves
-  # both. The app images are built here and tagged by commit, so Dependabot
+  # both. The app images are built locally, so Dependabot
   # leaves them alone. Infisical itself sits in ${INFISICAL_IMAGE:-...},
   # which Dependabot does not read: it moves deliberately, after a backup
   # (infra/infisical/README.md).
   - package-ecosystem: docker-compose
     directories:
       - /
-      - /.devcontainer
       - /apps/*
       - /infra
       - /infra/*

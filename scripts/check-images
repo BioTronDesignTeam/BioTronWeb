@@ -10,7 +10,7 @@
 #     way. The images built here (${IMAGE_REGISTRY:-biotron-}<name>:<tag>) are
 #     tagged by commit, so they are left out.
 #   - The tools of development are those of production: the Go and the Node
-#     of .devcontainer/Dockerfile are those of the golang and node images
+#     of mise.toml are those of the golang and node images
 #     that build the apps, every Nginx image is one version, and the Prisma
 #     of infra/migrate is the version that README.md and AGENTS.md name.
 #   - The devcontainer and the prisma job of CI run the Postgres of
@@ -20,7 +20,7 @@
 # gcr.io/distroless images publish no version tags: their tag names the
 # variant (static-debian13:nonroot), and the digest is the version.
 #
-# ./pr-precheck and the images job of .github/workflows/ci.yml run it.
+# mise run runtime and the images job of .github/workflows/ci.yml run it.
 set -euo pipefail
 
 top=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -97,38 +97,28 @@ versions() {
 # same NAME DEVELOPMENT PRODUCTION WHERE: one version, and the same in both.
 same() {
   local name=$1 development=$2 production=$3 where=$4
-  echo "$name: ${development:-(not found)} in .devcontainer/Dockerfile, ${production:-(not found)} in $where"
+  echo "$name: ${development:-(not found)} in mise.toml, ${production:-(not found)} in $where"
   if [[ -z $production || $production == *' '* ]]; then
     fail "$where must name one version of $name."
   elif [[ $development != "$production" ]]; then
-    fail "Move $name in .devcontainer/Dockerfile to $production, or move $where with it."
+    fail "Move $name in mise.toml to $production, or move $where with it."
   fi
 }
 
+mise_version() { sed -nE "s/^$1 = \"([^\"]+)\"/\\1/p" mise.toml; }
 backends=(apps/*/backend/Dockerfile)
 node_images=()
 for file in "${dockerfiles[@]}"; do
-  if [[ $file != .devcontainer/* ]] && grep -qE '^FROM +(--platform=[^ ]+ +)?node:' "$file"; then node_images+=("$file"); fi
+  if grep -qE '^FROM +(--platform=[^ ]+ +)?node:' "$file"; then node_images+=("$file"); fi
 done
-same Go "$(versions golang .devcontainer/Dockerfile)" "$(versions golang "${backends[@]}")" 'the backend Dockerfiles'
-same Node "$(versions node .devcontainer/Dockerfile)" "$(versions node "${node_images[@]}")" 'the frontend and migrate Dockerfiles'
+same Go "$(mise_version go)" "$(versions golang "${backends[@]}")" 'the backend Dockerfiles'
+same Node "$(mise_version node)" "$(versions node "${node_images[@]}")" 'the frontend and migrate Dockerfiles'
 
 nginx=$(versions nginx "${dockerfiles[@]}")
 echo "Nginx: ${nginx:-(not found)} in the Dockerfiles"
 if [[ -z $nginx || $nginx == *' '* ]]; then
   fail 'Give every Nginx image one version: the frontends and infra/nginx serve the same way.'
 fi
-
-# postgres FILE prints each distinct postgres image of FILE.
-postgres() { sed -nE 's/^[[:space:]]+image:[[:space:]]*(postgres:[^[:space:]]+).*/\1/p' "$1" | sort -u | paste -sd ' ' -; }
-instance=$(postgres infra/docker-compose.yml)
-for file in .devcontainer/docker-compose.yml .github/workflows/ci.yml; do
-  other=$(postgres "$file")
-  if [[ $other != "$instance" ]]; then
-    fail "$file runs ${other:-no Postgres}; use the Postgres of infra/docker-compose.yml, $instance."
-  fi
-done
-echo "Postgres: $instance in infra/docker-compose.yml, the devcontainer, and CI"
 
 prisma=$(sed -nE 's/^ *"prisma": *"([^"]+)".*/\1/p' infra/migrate/package.json)
 locked=$(jq -r '.packages["node_modules/prisma"].version // empty' infra/migrate/package-lock.json)

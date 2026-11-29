@@ -10,12 +10,9 @@ apps/*/backend/
 apps/*/prisma/
 go.work.sum
 
-# Infrastructure, deployment, CI, and the devcontainer are outside the
-# frontend toolchain.
+# Infrastructure and CI are outside the frontend toolchain.
 infra/
-deploy/
 .github/
-.devcontainer/
 *.yml
 *.yaml
 

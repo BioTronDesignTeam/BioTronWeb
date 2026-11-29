@@ -1,0 +1,32 @@
+# Check staged paths without modifying files or restaging someone else's work.
+# `mise run hooks:check` applies the same checks to every tracked file in CI.
+min_version: 2.0.0
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: frontend-format
+      glob: "*.{ts,tsx,js,mjs,cjs,json,css,html}"
+      exclude:
+        - "infra/**"
+        - ".github/**"
+      run: mise exec -- npm exec --no -- prettier --check --ignore-unknown {staged_files}
+    - name: go-format
+      glob: "*.go"
+      run: mise exec -- scripts/check-gofmt {staged_files}
+    - name: workflows
+      glob: ".github/workflows/*.{yml,yaml}"
+      run: mise exec -- actionlint {staged_files}
+    - name: shellcheck
+      glob:
+        - "*.sh"
+        - "**/*.sh"
+        - "scripts/*"
+        - "infra/migrate/migrate"
+      run: mise exec -- shellcheck -x {staged_files}
+    - name: prisma-schema
+      glob: "apps/*/prisma/*.prisma"
+      run: >-
+        DATABASE_URL=postgresql://localhost/biotron?schema=sprinter
+        mise exec -- infra/migrate/node_modules/.bin/prisma validate --schema apps/sprinter/prisma/schema.prisma
+        && mise exec -- infra/migrate/node_modules/.bin/prisma format --check --schema apps/sprinter/prisma/schema.prisma

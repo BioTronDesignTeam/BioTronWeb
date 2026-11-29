@@ -3,10 +3,11 @@
 Infisical holds a deployed instance's settings and secrets. This stack is
 the `biotron-secrets` Compose project: Infisical with its own Postgres, Redis,
 network, and volumes. It shares nothing with the instances, and
-`./launch all` and `./launch stop` never touch it. Each host runs its own
+`./scripts/launch all` and `./scripts/launch stop` never touch it. Each host runs its own
 Infisical for the one instance it runs, with one environment and one machine
 identity for it, so staging's Infisical holds nothing of production's. What
-goes in it, and how a deploy reads it, is in `deploy/README.md`.
+goes in it is described in `infra/README.md`. There is no automated deployment
+or CI identity in this repository; inject settings explicitly when starting a host.
 
 ## Bootstrap
 
@@ -26,15 +27,15 @@ Fill `ENCRYPTION_KEY` using `openssl rand -hex 16`, `AUTH_SECRET` using
 needs no percent encoding. Back the file up securely off the host, especially
 `ENCRYPTION_KEY`: without it nothing stored can be decrypted.
 
-On a host, start or update the stack from a `main` commit:
+From a checkout, start or update the stack:
 
 ```bash
-sudo biotron-deploy secrets <commit>
+sudo ./scripts/launch secrets
 curl --fail http://127.0.0.1:8090/api/status
 ```
 
-From a checkout, `sudo ./launch secrets` does the same with the files at hand;
-`INFISICAL_BOOTSTRAP_FILE` selects a different file.
+`INFISICAL_BOOTSTRAP_FILE` selects a different bootstrap file. There is no
+host deployment command or automatic update workflow.
 
 The UI binds to loopback only. For administration, use a Tailscale SSH
 forward, for example `ssh -L 8090:127.0.0.1:8090 admin@host`, then open
@@ -45,27 +46,25 @@ There is no public route or Cloudflare Tunnel to it.
 
 ## Project layout
 
-On each host, create a BioTronWeb project, the environment of that host's
-instance (`staging` or `prod`), and a folder `/deploy` in it. Create the
-instance's machine identity, `biotron-<instance>`, with Universal Auth, and
-give it a project role that can only read secrets in that environment. Its
-client ID and secret go in `/etc/biotron/<instance>/identity.env` on the same
-host, never in Git or Infisical.
+Create a BioTronWeb project and a separate environment for each instance.
+Keep access restricted to that environment. Obtain settings through the UI
+or your own authenticated tooling and inject them into the process running
+`scripts/launch`; this repository does not fetch them automatically.
 
-All app Compose inputs support `APP_VARIABLE`, such as `AUTH_FRONTEND_URL` or
-`CALENDAR_SITE_URL`. These names are translated to the existing variable
+All app Compose inputs support `APP_VARIABLE`, such as `EXOGUI_FRONTEND_URL` or
+`SPRINTER_DATABASE_URL`. These names are translated to the existing variable
 names inside containers. Unprefixed values remain a local development
 fallback; **do not put generic `DATABASE_URL`, `WEB_PORT`, `API_PORT`,
 `FRONTEND_URL`, or `VITE_*` keys in Infisical**. `VITE_*` settings are build
 time inputs and have no effect on a deployed image. App identities are not
-isolated from each other inside an instance: one identity retrieves that
-instance's settings for all five apps.
+isolated from each other inside an instance; keep environments independent.
 
-Secrets are fetched at deploy time and handed to Compose in its environment;
-nothing is written to disk. Running containers keep their values through an
-ordinary restart, including a host reboot. Changing a value takes effect at
-the next deploy of that instance. Docker administrators can inspect container
-environments.
+To apply updated runtime values, supply them again and run
+`scripts/launch all --instance <name> --runtime`. Compose recreates containers
+whose configuration changed. An ordinary container restart or host reboot
+keeps the old environment; editing Infisical alone does not update it.
+Build-time `VITE_*` changes require rebuilding the images. Docker
+administrators can inspect container environments.
 
 ## Maintenance and recovery
 

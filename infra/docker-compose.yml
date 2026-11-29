@@ -1,10 +1,10 @@
 # Postgres for one instance. The root docker-compose.yml includes this
 # file, so an instance's data services and apps form one Compose project:
-# `biotron` locally, `biotron-<instance>` from `./launch --instance <instance>`.
+# `biotron` locally, `biotron-<instance>` from `./scripts/launch --instance <instance>`.
 # The edge Nginx and tunnel live in edge/docker-compose.yml and the secrets
 # manager in infisical/docker-compose.yml, each with its own lifecycle.
 # BIOTRON_NETWORK and BIOTRON_INSTANCE keep two instances on one host apart;
-# ./launch sets both and creates the external network.
+# ./scripts/launch sets both and creates the external network.
 name: biotron-infrastructure
 
 services:

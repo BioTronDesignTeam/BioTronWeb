@@ -12,8 +12,8 @@
 #   migrate <app> status             any other `prisma migrate` command
 #
 # The migrate image runs it with the app's name, as each app's *-migrate
-# service does. In the devcontainer, install the CLI once with
-# `npm ci --prefix infra/migrate`, source the app's .env, and run
+# service does. For native development, run `mise run install`, source the
+# app's .env, and run
 # infra/migrate/migrate from the repository root.
 set -eu
 

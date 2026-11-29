@@ -8,7 +8,7 @@ that posts telemetry, is not in this repository.
 
 This app was the `exo-gui` repository. `exo-gui` is still its app id in Auth.
 Its Compose project is `biotron-exogui`, and it reports its events as
-`exogui-api`. The code is MIT licensed; see `LICENSE`.
+`exogui-api`.
 
 ## Layout
 
@@ -22,14 +22,14 @@ Its Compose project is `biotron-exogui`, and it reports its events as
 ## Run
 
 Configure this app's GitHub credentials as described in
-[the shared auth guide](../../go/authclient/README.md), then run `./launch web
+[the shared auth guide](../../go/authclient/README.md), then run `./scripts/launch web
 --no-sprinter --build` from the root. ExoGUI needs no database. For Vite/Go
 development, start the frontend and backend independently using the commands below.
 
 ## Develop
 
-Open the monorepo in its devcontainer. It supplies Node 24 and Go 1.27, and
-its post-create step installs the workspaces. Then:
+Run `mise install` and `mise run setup` from the repository root for the native
+Node/Go toolchain and workspace dependencies. Then:
 
 ```bash
 npm run dev -w apps/exogui/frontend          # http://localhost:5174

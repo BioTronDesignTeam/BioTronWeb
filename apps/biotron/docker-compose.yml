@@ -4,9 +4,8 @@ services:
   biotron-web:
     environment:
       BASE_DOMAIN: ${BASE_DOMAIN:-localhost}
-    # A deploy waits for it (deploy/biotron-deploy). The Go APIs run from
-    # images with no shell or client to probe with, so a deploy instead
-    # requires them to stay up, unrestarted, for a while.
+    # Frontend readiness is visible through Docker health status.
+    # Go API images have no shell or client to run a health probe.
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
       interval: 5s

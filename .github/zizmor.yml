@@ -1,5 +1,5 @@
 # zizmor: the security checks of the workflows and of dependabot.yml (the
-# actionlint job of workflows.yml, and ./pr-precheck). It runs offline, so
+# actionlint job of workflows.yml, and mise run check). It runs offline, so
 # the audits that need the GitHub API, such as known vulnerable actions, are
 # left to Dependabot.
 rules:

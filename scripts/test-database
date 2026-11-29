@@ -17,7 +17,7 @@
 # has in production; the owner URL, with no schema, is
 # BIOTRON_TEST_OWNER_DATABASE_URL. The
 # role passwords are new on every run. Used by the backend jobs of ci.yml and
-# by ./pr-precheck. It needs Docker and nothing else.
+# by mise run check. It needs Docker and nothing else.
 set -euo pipefail
 
 network='' host='' database=biotron migrate_image=''
@@ -53,8 +53,8 @@ helper() {
     -e PGUSER="$owner" -e PGPASSWORD="$owner_password" -e POSTGRES_USER="$owner" -e POSTGRES_DB="$database" \
     -e SPRINTER_DB_PASSWORD="$sprinter_password" --entrypoint bash "$image" -ec "$1" >/dev/null
   docker cp "$root/infra/postgres/init/." "$name:/init" >/dev/null
-  docker start -a "$name" >&2 || { docker rm -f "$name" >/dev/null; return 1; }
-  docker rm -f "$name" >/dev/null
+  docker start -a "$name" >&2 || { docker rm -fv "$name" >/dev/null; return 1; }
+  docker rm -fv "$name" >/dev/null
 }
 
 say "waiting for $host"

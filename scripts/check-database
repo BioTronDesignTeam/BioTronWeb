@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# A disposable database for migration parity and every Sprinter live test.
+# Runs on a laptop/CI runner or inside an agent container using its Docker socket.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+scratch=$(mktemp -d)
+test_pg=biotron-check-pg-$$-$RANDOM
+cleanup() {
+  docker rm -fv "$test_pg" >/dev/null 2>&1 || true
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+image=$(sed -nE 's/^ *image: (postgres:[^[:space:]]+).*/\1/p' infra/docker-compose.yml | head -n 1)
+password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+self=$(hostname)
+if docker inspect "$self" >/dev/null 2>&1; then
+  # A daemon outside the agent cannot publish a port inside the agent. Sharing
+  # this container's network makes the isolated test port reachable on loopback.
+  port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
+  docker run -d --name "$test_pg" --network "container:$self" -e POSTGRES_USER=biotron \
+    -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=biotron "$image" -p "$port" >/dev/null
+  internal_port=$port
+else
+  docker run -d --name "$test_pg" -p 127.0.0.1::5432 -e POSTGRES_USER=biotron \
+    -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=biotron "$image" >/dev/null
+  port=$(docker port "$test_pg" 5432/tcp | sed 's/.*://')
+  internal_port=5432
+fi
+PGUSER=biotron PGPASSWORD=$password scripts/test-database --network "container:$test_pg" \
+  --host "127.0.0.1:$internal_port" > "$scratch/test-env"
+# Rewrite only the generated fixture URLs for native host port forwarding.
+sed "s/127.0.0.1:$internal_port/127.0.0.1:$port/g" "$scratch/test-env" > "$scratch/forwarded-env"
+mv "$scratch/forwarded-env" "$scratch/test-env"
+set -a
+# shellcheck source=/dev/null
+. "$scratch/test-env"
+set +a
+export PRISMA_CHECK_DATABASE_URL=$BIOTRON_TEST_OWNER_DATABASE_URL
+scripts/check-prisma
+(
+  cd apps/sprinter/backend
+  go test -race -p 1 -count=1 -run '^TestLive' -v ./... > "$scratch/live.txt" 2>&1 || { cat "$scratch/live.txt"; exit 1; }
+)
+cat "$scratch/live.txt"
+if grep -q -- '--- SKIP' "$scratch/live.txt"; then echo 'A live test skipped' >&2; exit 1; fi
+grep -q -- '--- PASS: TestLive' "$scratch/live.txt"

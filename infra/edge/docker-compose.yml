@@ -18,9 +18,9 @@ services:
       # Nginx takes the client's address from Cf-Connecting-Ip only on a
       # connection from this network, which holds cloudflared and Nginx alone.
       EDGE_SUBNET: ${EDGE_SUBNET:-10.213.255.0/29}
-    # ./launch edge also attaches Nginx to the network of every instance in
+    # ./scripts/launch edge also attaches Nginx to the network of every instance in
     # EDGE_SITES, as `edge-proxy`, through a generated override. Start the edge
-    # with ./launch, not with this file alone.
+    # with ./scripts/launch, not with this file alone.
     networks:
       edge:
         aliases:
