@@ -19,7 +19,7 @@
 # reaches the database on the next deploy. It is idempotent.
 #
 # A role whose password is not set is skipped, so a laptop whose .env predates
-# the roles keeps working with the owner's URL; ./launch --runtime refuses to
+# the roles keeps working with the owner's URL; ./scripts/launch --runtime refuses to
 # deploy without the Sprinter role.
 set -euo pipefail
 

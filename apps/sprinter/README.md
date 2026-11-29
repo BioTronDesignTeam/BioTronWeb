@@ -60,11 +60,11 @@ Start Postgres once, from the monorepo root, then Sprinter alone:
 ```bash
 cp infra/.env.example infra/.env
 cp apps/sprinter/.env.example apps/sprinter/.env   # Discord stays off
-./launch infra
-./launch web --build --no-biotron --no-exogui
+./scripts/launch infra
+./scripts/launch web --build --no-biotron --no-exogui
 ```
 
-`./launch web --build` starts every app instead. `./launch` reads each
+`./scripts/launch web --build` starts every app instead. `./scripts/launch` reads each
 app's `.env`; plain `docker compose` from the root does not.
 
 The UI is at http://localhost:5178 and the API at http://localhost:8084.
@@ -86,7 +86,7 @@ until the bot is turned on, so `/health` and `/v1/auth/status` report
 Run the frontend with Vite and the backend with `go run .` from `backend/`.
 Use `go test -race ./...` and the root frontend checks. The live database
 tests use `SPRINTER_TEST_DATABASE_URL` plus `BIOTRON_TEST_OWNER_DATABASE_URL`
-provided by `scripts/test-database` / `./pr-precheck`. No Auth/read pool is needed.
+provided by `scripts/test-database` / `mise run database`. No Auth/read pool is needed.
 
 ## Commands
 

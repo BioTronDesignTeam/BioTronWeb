@@ -102,7 +102,7 @@ httplog.SetError(r, err)
 Each Go service that calls `NewFromEnv` must pass these through, beside its
 `LOG_LEVEL` entry, all optional. `<APP>` is the service's prefix, such as
 `AUTH`, so a value set for one app in Infisical wins over the shared one (see
-`deploy/README.md`):
+`infra/README.md`):
 
 ```yaml
       GRAFANA_OTLP_ENDPOINT: ${<APP>_GRAFANA_OTLP_ENDPOINT:-${GRAFANA_OTLP_ENDPOINT:-}}

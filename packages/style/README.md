@@ -9,12 +9,11 @@ button primitives without requiring Tailwind or another CSS framework.
 | Path | What |
 |---|---|
 | `src/` | Exported React components, types, and shared CSS |
-| `.devcontainer/` | Node 24 development environment on Debian slim |
+| `../../mise.toml` | Native toolchain and shared validation tasks |
 | `package.json` | Library exports and package metadata |
 
-Reopen the repository in its devcontainer, then use
-`npm run dev` for the component preview. Build the consumable library with
-`npm run build`, and run its tests with `npm test`.
+Run `mise install` and `mise run setup` at the repository root, then use
+`npm run build -w packages/style` and `npm test -w packages/style`.
 
 BioTronStyle is a build-time dependency for other frontends. It has no runtime
 container, environment file, database, or production service.

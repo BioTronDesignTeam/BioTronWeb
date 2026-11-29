@@ -1,7 +1,7 @@
 # BioTron platform: rules for agents
 
 Read `README.md` first. It owns the layout, the toolchain versions, the run
-commands, and the devcontainer. This file holds the decisions that the code
+commands, and the mise toolchain. This file holds the decisions that the code
 alone does not explain.
 
 Never write a real OAuth credential, API key, guest key, or database
@@ -41,7 +41,7 @@ repository. Do not add a `status` app, edge hostname, or redirect here.
   commits unless asked.
 - Each app has an optional untracked `.env` and a committed `.env.example`,
   both beside its Compose file. Deployment uses app-prefixed inputs and
-  `./launch --runtime`; see `deploy/README.md`. `VITE_*` values go into the
+  `./scripts/launch --runtime`. `VITE_*` values go into the
   public browser bundle; never put a secret there.
 - Prisma owns every Postgres schema and migration. Go code queries with `pgx`.
   Do not use a Prisma client from Go.
@@ -57,14 +57,16 @@ repository. Do not add a `status` app, edge hostname, or redirect here.
   @updatedAt`, not `@updatedAt` alone).
 - Pin every base image and third-party compose image by version and digest
   (`name:1.2.3@sha256:...`); `scripts/check-images` fails otherwise.
-  Dependabot moves both. The devcontainer's Go and Node equal the app
-  Dockerfiles'.
-- Run `./pr-precheck` inside the devcontainer before you open a pull request.
+  Dependabot moves both. mise.toml's Go and Node equal the app Dockerfiles'.
+- Use `mise install` and `mise run setup` for native development (WSL on Windows).
+- Run `mise run check` before opening a pull request. Cursor uses `.cursor/install.sh`.
+- Lefthook checks staged files without editing or restaging them. Run
+  `mise run hooks:check` to check every tracked file.
 
 ## Go code
 
 - One golangci-lint config, `go/.golangci.yml`, serves every Go module. CI
-  and `./pr-precheck` pass it with `--config`; do so too when you run it by
+  and `mise run backend` pass it with `--config`; do so too when you run it by
   hand. Do not add a `.golangci.yml` to a module.
 - Functions stay under complexity 30 (`gocognit`, `gocyclo`), and no block
   of 150 tokens or more is repeated (`dupl`). Split a function that grows
@@ -83,14 +85,14 @@ repository. Do not add a `status` app, edge hostname, or redirect here.
 
 ## Run and verify
 
-- Use `./launch`. It wraps every compose file; `./launch --help` lists it all.
-- For local work, start Postgres with `./launch infra`. `./launch`
+- Use `./scripts/launch`. It wraps every compose file; `./scripts/launch --help` lists it all.
+- For local work, start Postgres with `./scripts/launch infra`. `./scripts/launch`
   creates the external `biotron` network that infra and every app join.
 - Do not start `cloudflared` for local work. It opens a public tunnel. The
-  edge is its own target: `./launch edge --no-tunnel` starts Nginx alone.
-- Start the apps with `./launch web --build`, and leave one out with
-  `--no-<app>`, for example `./launch web --build --no-sprinter`. Always go
-  through `./launch`: plain `docker compose` from the repository root reads
+  edge is its own target: `./scripts/launch edge --no-tunnel` starts Nginx alone.
+- Start the apps with `./scripts/launch web --build`, and leave one out with
+  `--no-<app>`, for example `./scripts/launch web --build --no-sprinter`. Always go
+  through `./scripts/launch`: plain `docker compose` from the repository root reads
   no app `.env` file, and skips the network and the edge address it sets.
 - After a change: run the affected tests, rebuild only the affected
   containers, and check the real page in a browser. For a Three.js change on
@@ -219,41 +221,19 @@ lives in `packages/style/src/auth/strings.ts`.
   domains have served it for a while, confirmed with `curl -sI`, and never
   add `preload`.
 
-## Deployment
+## Infrastructure
 
-- Path: Cloudflare edge, then Cloudflare Tunnel, then the `cloudflared`
-  container, then Nginx, then the app containers. One Postgres per instance.
-- Cloudflare Tunnel is the only public ingress. Tailscale SSH is the only
-  admin path. Never publish SSH, Nginx, app, or Postgres ports; a named
-  instance publishes no host ports at all.
-- Each instance (`staging`, `prod`) is its own Compose project,
-  `biotron-<instance>`, on its own network with its own Postgres,
-  volumes, and Infisical environment. Never let two instances share a
-  network or a database.
-- Each instance runs on a host of its own, with its own Infisical, edge, and
-  Cloudflare tunnel: production on the Oracle Cloud VM, staging on
-  `haimekena`. Nothing is shared between the hosts.
-- One edge per host: the `biotron-edge` project. Its Nginx joins every
-  instance's network and reaches apps by instance-qualified aliases such as
-  `prod-sprinter`. It is the only container on more than one network.
-- Each app connects to Postgres as its own role, `<app>_app`, with data rights
-  in its own schema only. Only migrations use the owner. Never give an app the
-  owner's URL in a deployment; see `infra/README.md`.
-- One app per hostname: `www`, `exogui`, and `sprinter`. `status` is not an edge hostname: Cloudflare redirects it to
-  Atlassian Statuspage. `infra/nginx` is the source of truth. Within a
-  hostname, `/` goes to the frontend and `/api/` to the backend.
-- Staging uses `uwbiotron.dev` and its app subdomains. Production uses
-  `uwbiotron.ca`. Domains, secrets, and data differ; routing and containers do
-  not. Staging is marked `:noindex` in `EDGE_SITES`; production never is.
-- The host keeps no checkout and no `.env` files. Settings live in Infisical;
-  only bootstrap credentials sit in root-only files under `/etc/biotron`.
-- Every push to `main` deploys to staging. A `v*` tag on a `main` commit that
-  staging deployed sends the same images to production. There is no staging
-  branch. See `deploy/README.md`.
-- Build `linux/amd64` and `linux/arm64` images once in CI, tagged with the
-  commit SHA. Staging tests that tag, and production deploys the same tag.
-  The workflow never builds or pushes a tag that exists already, so a rerun
-  cannot replace what staging approved. Never rebuild a candidate by hand.
+- CI validates code only. It does not publish packages/images or deploy to hosts.
+  Pushing main or a version tag does not release anything.
+- `scripts/launch` starts Compose locally or with explicitly supplied settings.
+  It never removes database volumes. Keep `--no-tunnel` for local edge testing.
+- Named instances retain independent networks, databases, credentials, and
+  volumes. Their services expose no host ports. Never share an instance database.
+- Cloudflare Tunnel is the only public ingress; use Tailscale for administration.
+  No host is modified by a code merge. Runtime secrets belong outside Git.
+- Each app connects using its own database role. Only migrations use the owner;
+  see `infra/README.md`. Frontend images use `infra/nginx/frontend-domain.sh`
+  to substitute BASE_DOMAIN without embedding secrets.
 
 ## Calendar
 
@@ -281,7 +261,7 @@ lives in `packages/style/src/auth/strings.ts`.
   `apps/biotron/frontend/src/data/seo.ts`. The build writes an HTML file, the
   sitemap, `robots.txt`, and `llms.txt` from that list, and Nginx answers 404
   for any path with no file. A new route that is missing from the list returns
-  404 in production. See `docs/site-seo.md`.
+  404 in production. See `apps/biotron/README.md`.
 - A deployment must set `VITE_SITE_URL` to the public address before the build.
 - Top navigation: Projects, Sponsors, Calendar, and the join call to action.
   `/projects` lists current projects first and past projects below.

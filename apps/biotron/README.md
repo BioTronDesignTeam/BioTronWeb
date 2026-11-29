@@ -46,11 +46,11 @@ Start the site from the monorepo root:
 ```bash
 cp infra/.env.example infra/.env
 cp apps/biotron/.env.example apps/biotron/.env
-./launch infra
-./launch web --build --no-exogui --no-sprinter
+./scripts/launch infra
+./scripts/launch web --build --no-exogui --no-sprinter
 ```
 
-`./launch web --build` starts every app instead. `./launch` reads each
+`./scripts/launch web --build` starts every app instead. `./scripts/launch` reads each
 app's `.env`; plain `docker compose` from the root does not.
 
 The site is at http://localhost:5177, bound to `127.0.0.1`. The image builds
@@ -59,8 +59,8 @@ page shows its unavailable state until a public Google Calendar ID is set.
 
 ## Develop
 
-Open the monorepo in its devcontainer. It supplies Node 24, and its
-post-create step installs the workspaces and builds `@biotron/style`. Then:
+Run `mise install` and `mise run setup` at the repository root, then
+`npm run build -w packages/style`. For frontend development:
 
 ```bash
 npm run dev -w apps/biotron/frontend      # http://localhost:5180
@@ -68,7 +68,7 @@ npm run build -w apps/biotron/frontend    # tsc, then vite build
 npm run lint                           # Oxlint, from the root
 ```
 
-The dev server takes 5180, not 5177, because the container keeps 5177 and
+The dev server takes 5180, not 5177, because Compose uses 5177 and
 Vite runs with `strictPort`.
 
 Verify a Three.js change in the rebuilt container, in a real browser. Scroll
@@ -110,3 +110,12 @@ email `biotron@uwaterloo.ca`, Instagram `@uwaterloo_biotron`, and the Discord
 invite. The footer shows the email and Instagram; the Join page shows
 Discord. There is no Facebook link. The Instagram mark is drawn in
 `components/InstagramIcon.tsx` because `lucide-react` 1.x has no brand icons.
+
+## Public routes and SEO
+
+`frontend/src/data/seo.ts` owns public routes, titles, and descriptions.
+The build writes static HTML, sitemap.xml, robots.txt, and llms.txt from it.
+Add new routes there as well as in React; Nginx serves 404 for an unknown file.
+Use `VITE_SITE_URL` for the public origin and keep the canonical URL consistent.
+The shared inline theme bootstrap must remain byte-identical across frontends;
+its hash is part of the edge CSP and is checked by the runtime tests.

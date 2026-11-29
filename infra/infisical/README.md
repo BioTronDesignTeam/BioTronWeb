@@ -3,10 +3,11 @@
 Infisical holds a deployed instance's settings and secrets. This stack is
 the `biotron-secrets` Compose project: Infisical with its own Postgres, Redis,
 network, and volumes. It shares nothing with the instances, and
-`./launch all` and `./launch stop` never touch it. Each host runs its own
+`./scripts/launch all` and `./scripts/launch stop` never touch it. Each host runs its own
 Infisical for the one instance it runs, with one environment and one machine
 identity for it, so staging's Infisical holds nothing of production's. What
-goes in it, and how a deploy reads it, is in `deploy/README.md`.
+goes in it is described in `infra/README.md`. There is no automated deployment
+or CI identity in this repository; inject settings explicitly when starting a host.
 
 ## Bootstrap
 
@@ -33,7 +34,7 @@ sudo biotron-deploy secrets <commit>
 curl --fail http://127.0.0.1:8090/api/status
 ```
 
-From a checkout, `sudo ./launch secrets` does the same with the files at hand;
+From a checkout, `sudo ./scripts/launch secrets` does the same with the files at hand;
 `INFISICAL_BOOTSTRAP_FILE` selects a different file.
 
 The UI binds to loopback only. For administration, use a Tailscale SSH

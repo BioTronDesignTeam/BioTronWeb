@@ -11,11 +11,10 @@
 # The shadow databases are new ones, made in the Postgres of
 # PRISMA_CHECK_DATABASE_URL and dropped at the end, because Prisma empties a
 # shadow database before it uses it. That URL needs a user that may create
-# databases; it defaults to the devcontainer's Postgres. CI points it at a
-# Postgres service container.
+# databases. `mise run database` supplies its disposable PostgreSQL URL.
 #
 # Install the CLI first: npm ci --prefix infra/migrate.
-# ./pr-precheck and the prisma job of .github/workflows/ci.yml run it.
+# `mise run database` runs this on its disposable test database.
 set -euo pipefail
 
 top=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -28,8 +27,7 @@ fi
 # No update notice, and no check for a newer version.
 export PRISMA_HIDE_UPDATE_MESSAGE=1 CHECKPOINT_DISABLE=1
 
-# The devcontainer's throwaway credentials (.devcontainer/docker-compose.yml).
-server=${PRISMA_CHECK_DATABASE_URL:-postgresql://biotron:change-me@postgres:5432/biotron} # trufflehog:ignore
+server=${PRISMA_CHECK_DATABASE_URL:?Run mise run database, or set an explicit disposable PostgreSQL URL}
 server=${server%%\?*}
 if ! psql "$server" -qtAc 'SELECT 1' >/dev/null; then
   echo "Cannot reach the Postgres of PRISMA_CHECK_DATABASE_URL (${server%%://*}://...@${server#*@})." >&2

@@ -1,0 +1,122 @@
+# Shared tool versions and commands for laptops, Cursor agents, and CI.
+# Use Bash on Linux/macOS, or WSL on Windows. Docker runs infrastructure only.
+[tools]
+node = "24.22.2"
+go = "1.27.4"
+python = "3.14.10"
+"aqua:golangci/golangci-lint" = "2.15.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.9.0"
+"aqua:sqlc-dev/sqlc" = "1.31.1"
+"aqua:aquasecurity/trivy" = "0.76.2"
+"aqua:rhysd/actionlint" = "1.7.12"
+"aqua:zizmorcore/zizmor" = "1.33.1"
+"aqua:koalaman/shellcheck" = "0.11.0"
+"github:trufflesecurity/trufflehog" = "3.100.0"
+"aqua:evilmartians/lefthook" = "2.2.2"
+"aqua:jqlang/jq" = "1.8.1"
+
+[tasks.setup]
+description = "Install workspace dependencies and this checkout's Git hooks"
+run = ["mise run install", "mise run hooks"]
+
+[tasks.install]
+description = "Install npm dependencies from the committed lockfiles"
+run = ["npm ci --ignore-scripts --no-audit --no-fund", "npm ci --prefix infra/migrate --no-audit --no-fund"]
+
+[tasks.hooks]
+description = "Install Lefthook Git hooks"
+run = "lefthook install"
+
+[tasks."hooks:check"]
+description = "Run the check-only hooks over every tracked file"
+run = "lefthook run pre-commit --all-files --no-auto-install"
+
+[tasks.frontend]
+description = "Format, type-check, lint, test, and build all three frontends and the shared UI"
+run = [
+  "npm run format:check",
+  "npm run build -w packages/style",
+  "npm run typecheck",
+  "npm run lint",
+  "npm test",
+  "npm run build",
+]
+
+[tasks.backend]
+description = "Lint, vet, race-test, tidy-check, and vulnerability-check every Go module"
+shell = "bash -c"
+run = """
+set -euo pipefail
+root=$PWD
+for module in apps/*/backend go/authclient go/logclient; do
+  echo "== $module"
+  (
+    cd "$module"
+    golangci-lint run --config "$root/go/.golangci.yml" ./...
+    go vet ./...
+    go test -race -skip '^TestLive' ./...
+    go mod tidy -diff
+    govulncheck ./...
+  )
+done
+"""
+
+[tasks.sqlc]
+description = "Check that generated Go queries match their SQL"
+shell = "bash -c"
+run = """
+set -euo pipefail
+for config in apps/*/backend/sqlc.yaml; do
+  (cd "$(dirname "$config")" && sqlc diff)
+done
+"""
+
+[tasks.database]
+description = "Check Prisma migrations and Sprinter live tests on disposable PostgreSQL (Docker required)"
+run = "scripts/check-database"
+
+[tasks.runtime]
+description = "Validate image pins, Compose, edge routing, and database roles (Docker required)"
+run = [
+  "scripts/check-images",
+  "python3 infra/tests/test-runtime-config.py",
+  "python3 infra/tests/test-edge.py",
+  "python3 infra/tests/test-database-roles.py",
+]
+
+[tasks.lint]
+description = "Lint workflows and every shell script"
+shell = "bash -c"
+run = """
+set -euo pipefail
+actionlint
+zizmor --offline --config .github/zizmor.yml .github
+files=()
+while IFS= read -r -d '' file; do files+=("$file"); done < <(scripts/list-shell-scripts)
+shellcheck -x "${files[@]}"
+"""
+
+[tasks.security]
+description = "Scan commits and working files for secrets, vulnerabilities, and misconfigurations"
+run = [
+  "scripts/check-secrets",
+  "trivy fs --scanners vuln,misconfig --severity CRITICAL,HIGH --ignore-unfixed --skip-version-check --no-progress --exit-code 1 --ignorefile .trivyignore.yaml .",
+]
+
+[tasks.check]
+description = "Run every CI check locally; requires a running Docker daemon"
+run = [
+  "mise run install",
+  "mise run frontend",
+  "mise run backend",
+  "mise run sqlc",
+  "mise run database",
+  "mise run runtime",
+  "mise run lint",
+  "mise run hooks:check",
+  "mise run security",
+]
+
+[tasks.dev]
+description = "Start the local apps and infrastructure, keeping the public tunnel closed"
+run = "scripts/launch all --build"

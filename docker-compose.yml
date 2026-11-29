@@ -1,5 +1,5 @@
 # One instance of the platform: its Postgres, then the three apps.
-# Locally the project is `biotron`; `./launch --instance staging` runs the same
+# Locally the project is `biotron`; `./scripts/launch --instance staging` runs the same
 # files as `biotron-staging`, with its own network, volumes, and settings.
 # App .env files are optional for local development. Runtime deployment
 # uses /dev/null and supplies prefixed process variables.

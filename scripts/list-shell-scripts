@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints every shell script of the repository, NUL-delimited, for ShellCheck
-# (the shellcheck job of ci.yml, and ./pr-precheck): each *.sh file, and each
+# (the shellcheck job of ci.yml, and mise run check): each *.sh file, and each
 # other file whose first line is a sh or bash shebang. It reads the files Git
 # tracks or would track, so node_modules and other ignored files stay out.
 set -euo pipefail

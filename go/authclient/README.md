@@ -36,8 +36,8 @@ The backend needs `GITHUB_ORG`, `GITHUB_APP_ID`, `GITHUB_APP_CLIENT_ID`,
 `COOKIE_SECURE`. The private key is the complete RSA PEM; literal `\n`
 sequences are supported. Keep credentials out of browser builds. Local
 `.env` uses unprefixed names; Compose/Infisical supports `EXOGUI_*` and
-`SPRINTER_*` equivalents. `deploy/instance-defaults.sh` derives callback URLs
-and secure-cookie settings from `BASE_DOMAIN`.
+`SPRINTER_*` equivalents. Supply each frontend/callback URL explicitly, and
+set `COOKIE_SECURE=true` for HTTPS environments. No deployment script derives them.
 
 Production uses HTTPS, `__Host-` host-only cookies, HttpOnly and SameSite=Lax.
 Only explicit localhost development permits `COOKIE_SECURE=false`. Cookie

@@ -17,7 +17,7 @@
 # has in production; the owner URL, with no schema, is
 # BIOTRON_TEST_OWNER_DATABASE_URL. The
 # role passwords are new on every run. Used by the backend jobs of ci.yml and
-# by ./pr-precheck. It needs Docker and nothing else.
+# by mise run check. It needs Docker and nothing else.
 set -euo pipefail
 
 network='' host='' database=biotron migrate_image=''

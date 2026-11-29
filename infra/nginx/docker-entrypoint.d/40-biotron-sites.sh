@@ -7,7 +7,7 @@
 #
 # Each entry is <instance>=<domain>[:noindex]. Requests for <domain> and its app
 # subdomains go to that instance's containers, which carry <instance>-<service>
-# aliases on the instance's own network. ./launch edge attaches Nginx to each.
+# aliases on the instance's own network. ./scripts/launch edge attaches Nginx to each.
 # The laptop instance, with no name, is `local`.
 #
 # :noindex asks search engines to stay away from that instance: every response

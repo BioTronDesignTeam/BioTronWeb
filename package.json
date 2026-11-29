@@ -1,7 +1,7 @@
 {
   "name": "biotron",
   "private": true,
-  "description": "The BioTron platform: six web tools, the shared component library, and the edge that serves them.",
+  "description": "The BioTron platform: three apps, the shared component library, and the edge that serves them.",
   "workspaces": [
     "packages/*",
     "apps/*/frontend"
