@@ -10,8 +10,6 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/joho/godotenv"
-
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/agent"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/calendar"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/sprinter/backend/internal/config"
@@ -41,7 +39,6 @@ func main() {
 // of exiting, so its deferred calls run on every path: a startup failure
 // still flushes the event that names it.
 func run() error {
-	_ = godotenv.Load("../.env")
 	cfg := config.Load()
 	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("config: %w", err)

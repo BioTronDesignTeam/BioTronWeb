@@ -8,8 +8,7 @@
 .vscode/
 .idea/
 
-# Secrets / certs (the only committed environment template is /.env.example)
+# Secrets / certs
 *.pem
 .env
 .env.*
-!/.env.example

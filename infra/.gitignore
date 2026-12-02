@@ -1,7 +1,4 @@
-# Environment / secrets (only explicitly allowed examples are committed)
+# Keep accidental credential files out of Git; configuration lives in Infisical.
 .env
 .env.*
-!/.env.example
-!/infisical/.env.example
 secrets/
-!/edge/.env.example

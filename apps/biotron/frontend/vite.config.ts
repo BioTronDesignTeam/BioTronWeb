@@ -7,7 +7,7 @@ import { seoPages } from './seo-plugin.ts';
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), biotronFavicon(), seoPages()],
-  envDir: '..',
+  envDir: false,
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // Dev, built preview, and Compose share the app's canonical local port.
   // Run one mode at a time; a conflict must not silently change the URL.

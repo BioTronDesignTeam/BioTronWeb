@@ -12,8 +12,6 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/joho/godotenv"
-
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/exogui/backend/internal/auth"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/exogui/backend/internal/config"
 	"github.com/BioTronDesignTeam/BioTronWeb/apps/exogui/backend/internal/server"
@@ -40,7 +38,6 @@ func main() {
 // run serves until SIGINT or SIGTERM. It returns instead of exiting, so its
 // deferred calls run on every path.
 func run() error {
-	_ = godotenv.Load("../.env")
 
 	cfg := config.Load()
 	events := logclient.NewFromEnv("exogui-api")

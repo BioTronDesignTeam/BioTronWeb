@@ -1,7 +1,7 @@
 # Infrastructure
 
 Compose runs Postgres, the three apps, and optional independent edge/Infisical
-stacks. `scripts/launch` selects the Compose files, loads local app settings,
+stacks. `scripts/launch` selects the Compose files, uses Infisical-injected settings,
 and creates the external networks. No CI job deploys or publishes these images.
 
 | Path | Purpose |
@@ -17,13 +17,13 @@ and creates the external networks. No CI job deploys or publishes these images.
 
 ## Local use
 
-Copy `infra/.env.example` and app `.env.example` files to their optional `.env`
-files and configure the required local values. Keep credentials outside Git.
+Configure the Infisical CLI as described in [the secrets guide](infisical/README.md).
+Store local and deployed settings there; no app or edge env files are read.
 
 ```bash
-scripts/launch infra
-scripts/launch web --build
-scripts/launch edge --no-tunnel --build   # only if testing edge routing
+scripts/with-secrets stack scripts/launch infra
+scripts/with-secrets stack scripts/launch web --build
+scripts/with-secrets stack scripts/launch edge --no-tunnel --build   # only if testing edge routing
 scripts/launch stop                     # preserve all database volumes
 ```
 
@@ -33,11 +33,11 @@ and Sprinter; see `go/authclient/README.md`. The public website needs no credent
 
 ## Explicit instances
 
-`scripts/launch all --instance <name> --runtime --build` uses injected settings,
+`scripts/launch all --instance <name> --build` uses injected settings,
 an independent Compose project `biotron-<name>`, network, and database volume.
 Named instances publish no host ports. Supply app-prefixed database URLs, GitHub
 credentials, signing keys, frontend/callback URLs, secure-cookie settings, and
-public build configuration explicitly. There is no script that derives them.
+public build configuration explicitly. The Infisical wrapper injects them; it does not derive credentials or URLs.
 Never share networks, databases, or credentials between instances.
 
 The edge project joins the networks selected by `EDGE_SITES` and reaches apps

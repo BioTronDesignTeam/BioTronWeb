@@ -119,7 +119,7 @@ Each Go service that calls `NewFromEnv` must pass these through, beside its
 | `apps/sprinter/docker-compose.yml` | `sprinter-bot` |
 
 `apps/biotron` has no Go service. Add the same names,
-empty, to each of those apps' `.env.example`.
+to the Infisical configuration catalogue in `infra/infisical/README.md`.
 
 ## Tests
 

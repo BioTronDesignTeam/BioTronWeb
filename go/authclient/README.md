@@ -34,9 +34,9 @@ The backend needs `GITHUB_ORG`, `GITHUB_APP_ID`, `GITHUB_APP_CLIENT_ID`,
 `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `SESSION_SIGNING_KEY`
 (at least 32 random bytes), `OAUTH_CALLBACK_URL`, `FRONTEND_URL`, and
 `COOKIE_SECURE`. The private key is the complete RSA PEM; literal `\n`
-sequences are supported. Keep credentials out of browser builds. Local
-`.env` uses unprefixed names; Compose/Infisical supports `EXOGUI_*` and
-`SPRINTER_*` equivalents. Supply each frontend/callback URL explicitly, and
+sequences are supported. Keep credentials out of browser builds. Infisical uses `EXOGUI_*` and
+`SPRINTER_*` names. Compose reads them directly; `scripts/with-secrets <app>`
+maps that app's keys to native names without writing an env file. Supply each frontend/callback URL explicitly, and
 set `COOKIE_SECURE=true` for HTTPS environments. No deployment script derives them.
 
 Production uses HTTPS, `__Host-` host-only cookies, HttpOnly and SameSite=Lax.

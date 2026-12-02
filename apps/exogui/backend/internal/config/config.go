@@ -5,7 +5,7 @@ import (
 )
 
 // Config is the backend's runtime configuration, sourced from environment
-// variables. See ../.env.example for the full list.
+// variables injected by Infisical. See infra/infisical/README.md for setup.
 type Config struct {
 	Port        string
 	FrontendURL string

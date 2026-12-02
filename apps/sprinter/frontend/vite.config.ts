@@ -5,7 +5,7 @@ import { biotronFavicon } from '@biotron/style/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), biotronFavicon()],
-  envDir: '..',
+  envDir: false,
   server: { host: true, port: 5175, strictPort: true },
   preview: { host: true, port: 5175, strictPort: true },
 });
