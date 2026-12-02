@@ -7,7 +7,7 @@ alone does not explain.
 Never write a real OAuth credential, API key, guest key, or database
 password into this file or any tracked file. Deployment secrets live in
 Infisical; bootstrap credentials stay in root-only files outside any checkout.
-Local development can use untracked `.env` files.
+Local and deployed application configuration both come from Infisical.
 
 ## Where things are
 
@@ -39,10 +39,10 @@ repository. Do not add a `status` app, edge hostname, or redirect here.
   commit B first. Keep behavior and the tests that prove it in one commit.
 - Leave every commit buildable. Do not amend, squash, or reorder existing
   commits unless asked.
-- Each app has an optional untracked `.env` and a committed `.env.example`,
-  both beside its Compose file. Deployment uses app-prefixed inputs and
-  `./scripts/launch --runtime`. `VITE_*` values go into the
-  public browser bundle; never put a secret there.
+- Use `scripts/with-secrets stack` for Compose, or an app scope for native
+  commands. It fetches Infisical settings into process variables; no application
+  dotenv files are read. `VITE_*` values enter the public browser bundle;
+  never put a secret there. See `infra/infisical/README.md`.
 - Prisma owns every Postgres schema and migration. Go code queries with `pgx`.
   Do not use a Prisma client from Go.
 - Frontend code passes `npm run typecheck`, `npm run lint`,
@@ -92,8 +92,7 @@ repository. Do not add a `status` app, edge hostname, or redirect here.
   edge is its own target: `./scripts/launch edge --no-tunnel` starts Nginx alone.
 - Start the apps with `./scripts/launch web --build`, and leave one out with
   `--no-<app>`, for example `./scripts/launch web --build --no-sprinter`. Always go
-  through `./scripts/launch`: plain `docker compose` from the repository root reads
-  no app `.env` file, and skips the network and the edge address it sets.
+  through `./scripts/launch`: plain `docker compose` skips network setup and the edge address it sets.
 - After a change: run the affected tests, rebuild only the affected
   containers, and check the real page in a browser. For a Three.js change on
   the site, check the exact scroll stop you changed.

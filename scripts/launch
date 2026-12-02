@@ -23,7 +23,6 @@ Options
                  prod: Compose project biotron-<name>, network biotron-<name>,
                  volumes of its own, and no host ports. Without it the
                  project is biotron.
-  --runtime      Ignore repo .env files; use injected process variables.
   --build        Rebuild images first. Needed after a pull or a VITE_* change.
   --pull         Pull the images IMAGE_REGISTRY and IMAGE_TAG name and never
                  build, as a host does when it deploys a commit. With all, also
@@ -34,15 +33,16 @@ Options
   --help         Show this help.
 
 Examples
-  ./scripts/launch infra
-  ./scripts/launch web --no-sprinter --build
-  ./scripts/launch all --build
-  ./scripts/launch all --instance staging --runtime
-  ./scripts/launch edge --no-tunnel --build
+  scripts/with-secrets stack scripts/launch infra
+  scripts/with-secrets stack scripts/launch web --no-sprinter --build
+  scripts/with-secrets stack scripts/launch all --build
+  scripts/with-secrets stack scripts/launch all --instance staging
+  scripts/with-secrets stack scripts/launch edge --no-tunnel --build
   ./scripts/launch stop web
 
-A laptop needs only infra and web; never start the tunnel there. The edge reads
-infra/edge/.env when it exists, otherwise /etc/biotron/edge.env.
+A laptop needs only infra and web; never start the tunnel there. Run through
+scripts/with-secrets stack to inject Infisical settings. No app or edge env
+files are loaded. Only the independent Infisical store needs bootstrap keys.
 Migrations need no step of their own. Each app's *-migrate container applies
 what is pending and exits before that app's API starts.
 USAGE
@@ -55,7 +55,7 @@ apps='biotron exogui sprinter'
 # postgres-roles is a one-shot that brings the database roles up to date
 # before any migration; see infra/postgres/init.
 infra_services='postgres postgres-roles'
-target='' build=false pull=false tunnel=true dry_run=false excluded='' stop_target='all' runtime=false instance=''
+target='' build=false pull=false tunnel=true dry_run=false excluded='' stop_target='all' instance=''
 
 die() { echo "launch: $*" >&2; exit 1; }
 is_app() { case " $apps " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
@@ -66,7 +66,6 @@ while [[ $# -gt 0 ]]; do
     --help|-h) usage; exit 0 ;;
     --build) build=true ;;
     --pull) pull=true ;;
-    --runtime) runtime=true ;;
     --no-tunnel) tunnel=false ;;
     --dry-run) dry_run=true ;;
     --instance)
@@ -118,21 +117,8 @@ run() {
   $dry_run || "$@"
 }
 
-# Runtime mode also disables Compose's implicit root .env lookup.
-if $runtime; then
-  export COMPOSE_DISABLE_ENV_FILE=true
-fi
-# Include env_file does not support required:false. Select existing local
-# files explicitly, otherwise use /dev/null so no app file is required.
-for app in $apps; do
-  env_file=/dev/null
-  if ! $runtime && [[ -f apps/$app/.env ]]; then env_file="$root/apps/$app/.env"; fi
-  env_key=$(printf '%s' "$app" | tr '[:lower:]' '[:upper:]')
-  export "${env_key}_ENV_FILE=$env_file"
-done
-INFRA_ENV_FILE=/dev/null
-if ! $runtime && [[ -f infra/.env ]]; then INFRA_ENV_FILE="$root/infra/.env"; fi
-export INFRA_ENV_FILE
+# Configuration comes from Infisical-injected process variables only.
+export COMPOSE_DISABLE_ENV_FILE=true
 
 # One instance is one Compose project holding its data services and apps.
 # The instance name keeps everything two instances on one host could share
@@ -167,13 +153,8 @@ BIOTRON_EDGE_ADDRESS=$(instance_prefix "${instance:-local}").2
 stack_compose() { run docker compose -p "$project" "${stack_files[@]}" "$@"; }
 stack_config() { docker compose -p "$project" "${stack_files[@]}" config "$@"; }
 
-# The edge's settings and tunnel token are bootstrap configuration, kept in a
-# root-only file outside the checkout. A local infra/edge/.env wins outside
-# runtime mode, for testing the edge on a laptop.
-edge_env_file=${EDGE_ENV_FILE:-/etc/biotron/edge.env}
-if [[ -z ${EDGE_ENV_FILE:-} ]] && ! $runtime && [[ -f infra/edge/.env ]]; then edge_env_file=infra/edge/.env; fi
 edge_files=(-f infra/edge/docker-compose.yml)
-edge_compose() { run docker compose "${edge_files[@]}" --env-file "$edge_env_file" "$@"; }
+edge_compose() { run docker compose "${edge_files[@]}" --env-file /dev/null "$@"; }
 
 # An instance's network. The unnamed laptop instance is `local` to the edge.
 instance_network() { if [[ $1 == local ]]; then echo biotron; else echo "biotron-$1"; fi; }
@@ -184,8 +165,8 @@ instance_network() { if [[ $1 == local ]]; then echo biotron; else echo "biotron
 edge_override() {
   command -v jq >/dev/null 2>&1 || die 'jq is required to read EDGE_SITES'
   local sites entry name net
-  sites=$(docker compose "${edge_files[@]}" --env-file "$edge_env_file" config --format json |
-    jq -r '.services.nginx.environment.EDGE_SITES // ""') || die "cannot read EDGE_SITES from $edge_env_file"
+  sites=$(docker compose "${edge_files[@]}" --env-file /dev/null config --format json |
+    jq -r '.services.nginx.environment.EDGE_SITES // ""') || die 'cannot read injected EDGE_SITES'
   printf 'services:\n  nginx:\n    networks:\n'
   for entry in $sites; do
     name=${entry%%=*}
@@ -220,11 +201,10 @@ ensure_network() {
 }
 
 # Check only selected services, without printing the rendered credentials. A
-# deployment (--runtime) also needs every app role's password; a laptop whose
-# infra/.env predates the roles may leave them out and use the owner's URL.
+# database role password is required in every environment.
 validate() {
   command -v jq >/dev/null 2>&1 || die 'jq is required to validate configuration'
-  stack_config --format json | jq -er --arg selected "$1" --argjson runtime "$runtime" '
+  stack_config --format json | jq -er --arg selected "$1" '
     .services as $services |
     ($selected | split("\n"))[] as $name |
     $services[$name].environment as $env |
@@ -232,7 +212,7 @@ validate() {
       error($name + ": set its app-prefixed DATABASE_URL")
     elif $name == "postgres" and (($env.POSTGRES_PASSWORD // "") == "") then
       error("postgres: set POSTGRES_PASSWORD")
-    elif $name == "postgres" and $runtime and
+    elif $name == "postgres" and
         ([$env.SPRINTER_DB_PASSWORD]
          | any((. // "") == "")) then
       error("postgres: set SPRINTER_DB_PASSWORD")

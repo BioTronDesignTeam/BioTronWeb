@@ -54,9 +54,8 @@ for schema in apps/*/prisma/schema.prisma; do
     failed=1
   fi
 
-  # The app's own schema (?schema= of DATABASE_URL in its .env.example), so
-  # the shadow database looks like the real one.
-  namespace=$(sed -nE 's/^DATABASE_URL=[^#]*[?&]schema=([a-z_]+).*/\1/p' "apps/$app/.env.example" 2>/dev/null | head -n 1)
+  # Every database-owning app uses its own named PostgreSQL schema.
+  namespace=$app
   name="prisma_check_${app}_$$"
   shadows+=("$name")
   psql "$server" -qc "DROP DATABASE IF EXISTS $name WITH (FORCE)" -c "CREATE DATABASE $name" >/dev/null

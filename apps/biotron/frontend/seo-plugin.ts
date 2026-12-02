@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { loadEnv, type Plugin, type ResolvedConfig } from 'vite';
+import type { Plugin, ResolvedConfig } from 'vite';
 import { CONTACT } from './src/data/projects.ts';
 import { NOT_FOUND_META, ROUTES, SITE_NAME, absoluteUrl, type RouteMeta } from './src/data/seo.ts';
 
@@ -112,7 +112,7 @@ export function seoPages(): Plugin {
     name: 'biotron-seo-pages',
     configResolved(resolved) {
       config = resolved;
-      const env = loadEnv(resolved.mode, resolved.envDir || resolved.root, 'VITE_');
+      const env = resolved.env;
       // The default only suits a local preview. A deployment must set the real address, or every canonical points at localhost.
       siteUrl = env.VITE_SITE_URL || 'http://localhost:5173';
       googleVerification = env.VITE_GOOGLE_SITE_VERIFICATION || undefined;

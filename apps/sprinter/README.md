@@ -51,21 +51,19 @@ event that is coming up or was cancelled.
 | `frontend/` | Vite and React admin page, served by Nginx. |
 | `prisma/` | Schema and migrations. The Go service runs its own queries. |
 | `docker-compose.yml` | `sprinter-migrate`, `sprinter-bot`, `sprinter-web` on the `biotron` network. |
-| `.env.example` | Every variable the app reads. Copy it to `.env`. |
+| [Infisical settings](../../infra/infisical/README.md) | Configuration keys and secret injection. |
 
 ## Run
 
 Start Postgres once, from the monorepo root, then Sprinter alone:
 
 ```bash
-cp infra/.env.example infra/.env
-cp apps/sprinter/.env.example apps/sprinter/.env   # Discord stays off
-./scripts/launch infra
-./scripts/launch web --build --no-biotron --no-exogui
+scripts/with-secrets stack scripts/launch infra
+scripts/with-secrets stack scripts/launch web --build --no-biotron --no-exogui
 ```
 
-`./scripts/launch web --build` starts every app instead. `./scripts/launch` reads each
-app's `.env`; plain `docker compose` from the root does not.
+`./scripts/launch web --build` starts every app instead. `scripts/with-secrets stack` injects the selected Infisical environment.
+No application dotenv files are loaded.
 
 The UI is at http://localhost:5175 and the API at http://localhost:8082.
 Dev, built preview, and Compose share frontend port 5175; run one mode at a
@@ -215,7 +213,7 @@ Google Calendar uses `GOOGLE_CALENDAR_ID` and `GOOGLE_CALENDAR_API_KEY`.
 Discord is off by default. Set `SPRINTER_DISCORD_ENABLED=true`, `DISCORD_TOKEN`
 and `DISCORD_GUILD_ID` to enable it. Existing `GEMINI_API_KEY`, `GEMINI_MODEL`,
 `THREAD_MAX_TURNS`, `AGENT_TIMEOUT`, `POLL_INTERVAL`, `CORS_ORIGINS` and optional
-Grafana/PostHog logging settings retain their existing behavior. See `.env.example`.
+Grafana/PostHog logging settings retain their existing behavior. See [Infisical settings](../../infra/infisical/README.md).
 
 ## Events
 

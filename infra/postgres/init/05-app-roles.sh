@@ -18,8 +18,7 @@
 # existing cluster gets the roles too and a password changed in Infisical
 # reaches the database on the next deploy. It is idempotent.
 #
-# A role whose password is not set is skipped, so a laptop whose .env predates
-# the roles keeps working with the owner's URL; ./scripts/launch --runtime refuses to
+# Missing role passwords are skipped here; launch validates them before startup.
 # deploy without the Sprinter role.
 set -euo pipefail
 

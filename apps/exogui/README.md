@@ -17,13 +17,14 @@ Its Compose project is `biotron-exogui`, and it reports its events as
 | `backend/` | Go `net/http` API. `/health` and the permission gate. No database code yet. |
 | `frontend/` | Vite and React UI, served by Nginx. |
 | `docker-compose.yml` | `exogui-api` and `exogui-web` on the `biotron` network. |
-| `.env.example` | Every variable the app reads. Copy it to `.env`. |
+| [Infisical settings](../../infra/infisical/README.md) | Configuration keys and secret injection. |
 
 ## Run
 
 Configure this app's GitHub credentials as described in
-[the shared auth guide](../../go/authclient/README.md), then run `./scripts/launch web
---no-sprinter --build` from the root. ExoGUI needs no database. For Vite/Go
+[the shared auth guide](../../go/authclient/README.md), then run
+`scripts/with-secrets stack scripts/launch web --no-sprinter --build`
+from the root. ExoGUI needs no database. For Vite/Go
 development, start the frontend and backend independently using the commands below.
 
 ## Develop
@@ -32,8 +33,8 @@ Run `mise install` and `mise run setup` from the repository root for the native
 Node/Go toolchain and workspace dependencies. Then:
 
 ```bash
-npm run dev -w apps/exogui/frontend          # http://localhost:5174
-cd apps/exogui/backend && PORT=8081 go run . # http://localhost:8081, reads ../.env
+scripts/with-secrets exogui npm run dev -w apps/exogui/frontend          # http://localhost:5174
+scripts/with-secrets exogui bash -c 'cd apps/exogui/backend && go run .' # localhost:8081
 npm run lint                                 # Oxlint, from the root
 ```
 
@@ -42,8 +43,9 @@ frontend port 5174; run one mode at a time. Vite refuses a busy port.
 
 ## Environment
 
-One file, `apps/exogui/.env`, feeds Compose, the backend, and the frontend.
-Do not add environment files below it. The backend reads `PORT` and
+Infisical stores `EXOGUI_*` settings. Use `scripts/with-secrets exogui`
+for native commands; Compose uses the prefixed values directly.
+Do not add dotenv files. The backend reads `PORT` and
 `FRONTEND_URL` through `backend/internal/config`. The shared `go/logclient` reads `LOG_LEVEL`
 and the optional Grafana and PostHog variables listed in
 `go/logclient/README.md`.

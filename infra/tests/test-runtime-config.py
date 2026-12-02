@@ -34,7 +34,7 @@ class RuntimeConfigTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        paths = ['scripts/launch', 'docker-compose.yml', 'infra/docker-compose.yml',
+        paths = ['scripts/launch', 'scripts/with-secrets', 'docker-compose.yml', 'infra/docker-compose.yml',
                  'infra/edge/docker-compose.yml', 'infra/infisical/docker-compose.yml',
                  'infra/no-host-ports.yml']
         paths += [f'apps/{app}/docker-compose.yml' for app in APPS]
@@ -75,7 +75,7 @@ class RuntimeConfigTests(unittest.TestCase):
                              ('127.0.0.1', host, target), name)
         self.assertNotIn(8080, [int(port['published']) for service in services.values()
                                for port in service.get('ports', [])])
-        self.run_command('./scripts/launch', 'stop', 'web', '--runtime', '--dry-run')
+        self.run_command('./scripts/launch', 'stop', 'web', '--dry-run')
 
     def test_database_and_public_config_are_isolated(self):
         self.secrets()
@@ -103,15 +103,15 @@ class RuntimeConfigTests(unittest.TestCase):
 
     def test_launch_accepts_injected_values(self):
         self.secrets()
-        result = self.run_command('./scripts/launch', 'web', '--runtime', '--dry-run')
+        result = self.run_command('./scripts/launch', 'web', '--dry-run')
         self.assertIn('sprinter-migrate', result.stdout)
         self.assertNotIn('fixture-', result.stdout)
 
     def test_launch_fails_for_missing_selected_credentials(self):
-        self.run_command('./scripts/launch', 'web', '--runtime', '--dry-run', success=False)
+        self.run_command('./scripts/launch', 'web', '--dry-run', success=False)
         self.secrets()
         del self.env['SPRINTER_DATABASE_URL']
-        self.run_command('./scripts/launch', 'web', '--runtime', '--dry-run', success=False)
+        self.run_command('./scripts/launch', 'web', '--dry-run', success=False)
 
     def test_every_app_migrates_through_the_one_migrate_image(self):
         services = self.config()['services']
@@ -128,23 +128,26 @@ class RuntimeConfigTests(unittest.TestCase):
         self.assertNotIn('exogui-migrate', services)
         self.assertNotIn('DATABASE_URL', services['exogui-api']['environment'])
         args = [f'--no-{app}' for app in APPS if app != 'exogui']
-        result = self.run_command('./scripts/launch', 'web', '--runtime', '--dry-run', *args)
+        result = self.run_command('./scripts/launch', 'web', '--dry-run', *args)
         self.assertIn('exogui-api', result.stdout)
 
     def test_excluded_apps_do_not_need_secrets(self):
         args = [f'--no-{app}' for app in APPS if app != 'biotron']
-        result = self.run_command('./scripts/launch', 'web', '--runtime', '--dry-run', *args)
+        result = self.run_command('./scripts/launch', 'web', '--dry-run', *args)
         self.assertIn('biotron-web', result.stdout)
         self.assertNotIn('sprinter-bot', result.stdout)
 
-    def test_local_files_work_and_runtime_ignores_them(self):
-        (self.root / 'apps/sprinter/.env').write_text('DATABASE_URL=fixture-local\n')
+    def test_dotenv_files_and_legacy_file_selectors_are_ignored(self):
+        for path in ('.env', 'infra/.env', 'apps/sprinter/.env'):
+            (self.root / path).write_text('DATABASE_URL=fixture-local\nSPRINTER_DATABASE_URL=fixture-local\n')
+        self.env.pop('COMPOSE_DISABLE_ENV_FILE')
+        self.env['SPRINTER_ENV_FILE'] = str(self.root / 'apps/sprinter/.env')
         args = [f'--no-{app}' for app in APPS if app != 'sprinter']
-        self.run_command('./scripts/launch', 'web', '--dry-run', *args)
-        self.run_command('./scripts/launch', 'web', '--runtime', '--dry-run', *args,
+        self.run_command('./scripts/launch', 'web', '--dry-run', *args,
                          success=False)
         self.env['SPRINTER_DATABASE_URL'] = 'fixture-injected'
-        self.run_command('./scripts/launch', 'web', '--runtime', '--dry-run', *args)
+        result = self.run_command('./scripts/launch', 'web', '--dry-run', *args)
+        self.assertNotIn('fixture-', result.stdout)
 
     def test_edge_uses_environment_backed_tunnel_secret(self):
         self.env.update(EDGE_SITES='prod=example.test', CLOUDFLARE_TUNNEL_TOKEN='fixture-tunnel')
@@ -154,21 +157,27 @@ class RuntimeConfigTests(unittest.TestCase):
         self.assertNotIn('CLOUDFLARE_TUNNEL_TOKEN',
                          config['services']['cloudflared'].get('environment', {}))
 
+    def test_edge_ignores_legacy_env_files(self):
+        path = self.root / 'infra/edge/.env'
+        path.write_text('EDGE_SITES=prod=must-not-load.example.test\n')
+        self.env['EDGE_ENV_FILE'] = str(path)
+        self.env['EDGE_SITES'] = 'staging=staging.example.test'
+        result = self.run_command('./scripts/launch', 'edge', '--no-tunnel', '--dry-run')
+        self.assertIn('biotron-staging', result.stdout)
+        self.assertNotIn('biotron-prod', result.stdout)
+
     def test_edge_is_its_own_project(self):
         self.env.update(POSTGRES_PASSWORD='fixture-db', SPRINTER_READER_PASSWORD='fixture-reader')
         infra = self.config('-f', 'infra/docker-compose.yml', '--env-file', '/dev/null')
         self.assertEqual(sorted(infra['services']), ['postgres', 'postgres-roles'])
-        (self.root / 'edge.env').write_text('EDGE_SITES=local=localhost\n')
-        self.env['EDGE_ENV_FILE'] = str(self.root / 'edge.env')
+        self.env['EDGE_SITES'] = 'local=localhost'
         result = self.run_command('./scripts/launch', 'edge', '--no-tunnel', '--dry-run')
         self.assertIn('infra/edge/docker-compose.yml', result.stdout)
         self.assertTrue(result.stdout.rstrip().endswith('up -d nginx'), result.stdout)
         self.run_command('./scripts/launch', 'infra', '--no-tunnel', '--dry-run', success=False)
 
     def test_edge_joins_each_instance_network_and_no_other(self):
-        (self.root / 'edge.env').write_text(
-            'EDGE_SITES=staging=staging.example.test prod=example.test\n')
-        self.env['EDGE_ENV_FILE'] = str(self.root / 'edge.env')
+        self.env['EDGE_SITES'] = 'staging=staging.example.test prod=example.test'
         result = self.run_command('./scripts/launch', 'edge', '--dry-run')
         # Each instance network has a fixed subnet, with the edge at .2.
         self.assertIn('docker network create biotron-staging --subnet 10.213.1.0/24 '
@@ -177,7 +186,7 @@ class RuntimeConfigTests(unittest.TestCase):
         self.assertNotIn('create biotron ', result.stdout)
         self.assertIn('# override:         ipv4_address: 10.213.1.2', result.stdout)
         self.assertIn('# override:         ipv4_address: 10.213.2.2', result.stdout)
-        (self.root / 'edge.env').write_text('EDGE_SITES=Prod=example.test\n')
+        self.env['EDGE_SITES'] = 'Prod=example.test'
         self.run_command('./scripts/launch', 'edge', '--dry-run', success=False)
 
     def test_backends_trust_only_the_edge_to_name_the_client(self):
@@ -189,7 +198,7 @@ class RuntimeConfigTests(unittest.TestCase):
             services = self.config()['services']
             for service in ('sprinter-bot',):
                 self.assertNotIn('TRUSTED_PROXIES', services[service]['environment'])
-        for path in ('apps/exogui/docker-compose.yml', 'apps/sprinter/.env.example'):
+        for path in ('apps/exogui/docker-compose.yml', 'apps/sprinter/docker-compose.yml'):
             self.assertNotIn('172.16.0.0/12', (ROOT / path).read_text(), path)
         self.env['EDGE_SITES'] = 'prod=example.test'
         edge = self.config('-f', 'infra/edge/docker-compose.yml', '--env-file', '/dev/null')
@@ -241,7 +250,7 @@ class RuntimeConfigTests(unittest.TestCase):
 
     def test_launch_runs_an_instance_as_its_own_project(self):
         self.secrets()
-        result = self.run_command('./scripts/launch', 'all', '--instance', 'prod', '--runtime', '--dry-run')
+        result = self.run_command('./scripts/launch', 'all', '--instance', 'prod', '--dry-run')
         self.assertIn('docker network create biotron-prod', result.stdout)
         ups = [line for line in result.stdout.splitlines() if ' up ' in line]
         self.assertEqual(len(ups), 2, result.stdout)
@@ -264,7 +273,7 @@ class RuntimeConfigTests(unittest.TestCase):
 
     def test_pull_deploys_tagged_images_without_building(self):
         self.secrets()
-        args = ('./scripts/launch', 'all', '--instance', 'staging', '--runtime', '--pull', '--dry-run')
+        args = ('./scripts/launch', 'all', '--instance', 'staging', '--pull', '--dry-run')
         self.run_command(*args, success=False)
         self.env.update(IMAGE_REGISTRY='ghcr.io/biotrondesignteam/', IMAGE_TAG='0' * 40)
         lines = self.run_command(*args).stdout.splitlines()
@@ -285,13 +294,13 @@ class RuntimeConfigTests(unittest.TestCase):
         self.run_command('./scripts/launch', 'edge', '--instance', 'prod', '--dry-run', success=False)
 
     def test_infra_needs_database_passwords(self):
-        self.run_command('./scripts/launch', 'infra', '--runtime', '--dry-run', success=False)
+        self.run_command('./scripts/launch', 'infra', '--dry-run', success=False)
         self.env.update(POSTGRES_PASSWORD='fixture-db', SPRINTER_READER_PASSWORD='fixture-reader')
-        # A laptop may leave the app roles out; a deployment may not.
-        self.run_command('./scripts/launch', 'infra', '--dry-run')
-        self.run_command('./scripts/launch', 'infra', '--runtime', '--dry-run', success=False)
+        # Every environment must supply the app role's password.
+        self.run_command('./scripts/launch', 'infra', '--dry-run', success=False)
+        self.run_command('./scripts/launch', 'infra', '--dry-run', success=False)
         self.env.update(DATABASE_PASSWORDS)
-        self.run_command('./scripts/launch', 'infra', '--runtime', '--dry-run')
+        self.run_command('./scripts/launch', 'infra', '--dry-run')
 
     def test_migrations_run_as_the_owner_after_the_roles(self):
         self.env.update(SPRINTER_DATABASE_URL='fixture-app', SPRINTER_MIGRATE_DATABASE_URL='fixture-owner')

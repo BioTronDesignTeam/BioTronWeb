@@ -6,7 +6,7 @@ import { biotronFavicon } from '@biotron/style/vite';
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), biotronFavicon()],
-  envDir: '..',
+  envDir: false,
   server: {
     // Bind all interfaces for explicit forwarding when needed.
     host: true,

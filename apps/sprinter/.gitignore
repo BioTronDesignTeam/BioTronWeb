@@ -1,4 +1,3 @@
-# Environment / secrets (the only committed template is /.env.example)
+# Environment / secrets
 .env
 .env.*
-!/.env.example

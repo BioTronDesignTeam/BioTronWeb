@@ -57,17 +57,18 @@ Fix a finding, then stage the corrected file. `mise run hooks:check` applies
 those hooks to the whole tree, as CI does. The full `mise run check` replaces
 the former precheck script. To skip hooks once, use `LEFTHOOK=0 git commit`.
 
-Copy each remaining app's `.env.example` to its optional untracked `.env` for
-local development. GitHub credentials must be configured before starting the
-ExoGUI or Sprinter backend: see [the authentication setup](go/authclient/README.md).
-Secrets belong in Infisical for deployment; local secrets/artifacts stay in the
-project-level `../local/` directory, outside all worktrees.
+Application configuration comes from Infisical in every environment. Run
+`mise install`, authenticate the CLI, and set the non-secret server/project/environment
+selectors described in [the Infisical guide](infra/infisical/README.md). There are
+no dotenv templates or app env-file loaders. `mise run dev` injects the selected
+environment and starts the stack. Keep local artifacts under project-level
+`../local/`, outside all worktrees.
 
 ```bash
-./scripts/launch infra                 # Postgres and the Sprinter role
-./scripts/launch web --build           # the three apps
-./scripts/launch web --no-sprinter     # omit an app
-./scripts/launch edge --no-tunnel      # local edge; never open a public tunnel locally
+scripts/with-secrets stack scripts/launch infra                 # Postgres and the Sprinter role
+scripts/with-secrets stack scripts/launch web --build           # the three apps
+scripts/with-secrets stack scripts/launch web --no-sprinter     # omit an app
+scripts/with-secrets stack scripts/launch edge --no-tunnel      # local edge; never open a public tunnel locally
 ./scripts/launch stop                 # keep all data
 ```
 
