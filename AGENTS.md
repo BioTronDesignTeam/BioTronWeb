@@ -235,8 +235,8 @@ lives in `packages/style/src/auth/strings.ts`.
 - Cloudflare Tunnel is the only public ingress; use Tailscale for administration.
   No host is modified by a code merge. Runtime secrets belong outside Git.
 - Each app connects using its own database role. Only migrations use the owner;
-  see `infra/README.md`. Frontend images use `infra/proxy/frontend-domain.sh`
-  to substitute BASE_DOMAIN without embedding secrets.
+  see `infra/README.md`. Frontend public URLs are explicit build-time
+  Infisical settings.
 
 ## Calendar
 
