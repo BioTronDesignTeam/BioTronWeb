@@ -23,7 +23,7 @@ run = ["mise run install", "mise run hooks"]
 
 [tasks.install]
 description = "Install npm dependencies from the committed lockfiles"
-run = ["npm ci --ignore-scripts --no-audit --no-fund", "npm ci --prefix infra/migrate --no-audit --no-fund"]
+run = ["npm ci --ignore-scripts --no-audit --no-fund", "npm ci --prefix infra/database/migration-runner --no-audit --no-fund"]
 
 [tasks.hooks]
 description = "Install Lefthook Git hooks"
@@ -82,10 +82,11 @@ run = "scripts/check-database"
 description = "Validate image pins, Compose, edge routing, and database roles (Docker required)"
 run = [
   "scripts/check-images",
-  "python3 infra/tests/test-runtime-config.py",
+  "python3 infra/tests/test-compose.py",
+  "python3 infra/tests/test-conventions.py",
   "python3 infra/tests/test-secret-injection.py",
-  "python3 infra/tests/test-edge.py",
-  "python3 infra/tests/test-database-roles.py",
+  "python3 infra/tests/test-proxy.py",
+  "python3 infra/tests/test-database-permissions.py",
 ]
 
 [tasks.lint]

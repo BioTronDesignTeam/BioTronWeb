@@ -22,11 +22,11 @@ pre-commit:
         - "*.sh"
         - "**/*.sh"
         - "scripts/*"
-        - "infra/migrate/migrate"
+        - "infra/database/migration-runner/run.sh"
       run: mise exec -- shellcheck -x {staged_files}
     - name: prisma-schema
       glob: "apps/*/prisma/*.prisma"
       run: >-
         DATABASE_URL=postgresql://localhost/biotron?schema=sprinter
-        mise exec -- infra/migrate/node_modules/.bin/prisma validate --schema apps/sprinter/prisma/schema.prisma
-        && mise exec -- infra/migrate/node_modules/.bin/prisma format --check --schema apps/sprinter/prisma/schema.prisma
+        mise exec -- infra/database/migration-runner/node_modules/.bin/prisma validate --schema apps/sprinter/prisma/schema.prisma
+        && mise exec -- infra/database/migration-runner/node_modules/.bin/prisma format --check --schema apps/sprinter/prisma/schema.prisma

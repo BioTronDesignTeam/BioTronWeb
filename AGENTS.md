@@ -51,7 +51,7 @@ repository. Do not add a `status` app, edge hostname, or redirect here.
   it. A test sits beside its code as `*.test.ts` or `*.test.tsx`.
 - `schema.prisma` and the migrations must describe the same database:
   `scripts/check-prisma` fails when they differ. Change both in one commit,
-  and write the migration with `infra/migrate/migrate <app> dev`. Go
+  and write the migration with `infra/database/migration-runner/run.sh <app> dev`. Go
   writes rows without Prisma, so a column Go leaves out of an `INSERT`
   needs its database default in the schema too (`@default(now())
   @updatedAt`, not `@updatedAt` alone).
@@ -187,7 +187,7 @@ lives in `packages/style/src/auth/strings.ts`.
 - **Prisma stays on `6.19.3`, exact.** Prisma 7 removes `url` from the schema
   datasource block. Adopting it needs a `prisma.config.ts` and a driver adapter
   for the remaining Sprinter schema. The one Prisma CLI lives in
-  `infra/migrate`. Treat it as a planned migration, not a bump.
+  `infra/database/migration-runner`. Treat it as a planned migration, not a bump.
 - **Nginx is the stable line, `1.30.x`, everywhere**: the three frontends and
   the edge run one version, and an odd (mainline) minor is not used.
   `scripts/check-images` fails on two versions.
@@ -206,9 +206,9 @@ lives in `packages/style/src/auth/strings.ts`.
 
 ## Edge security headers
 
-- `infra/nginx` enforces a document-level CSP: `frame-ancestors 'none'`,
+- `infra/proxy` enforces a document-level CSP: `frame-ancestors 'none'`,
   `base-uri 'none'`, `object-src 'none'`, `form-action 'self'`.
-- The resource-loading CSP is enforced too (`infra/nginx/sites/csp.template`).
+- The resource-loading CSP is enforced too (`infra/proxy/security-policy.template`).
   Its `script-src` allows same-origin bundles and one SHA-256 hash, which
   covers the inline theme bootstrap because all three copies are
   byte-identical. Keep them identical. An edit to the bootstrap needs the new
@@ -235,7 +235,7 @@ lives in `packages/style/src/auth/strings.ts`.
 - Cloudflare Tunnel is the only public ingress; use Tailscale for administration.
   No host is modified by a code merge. Runtime secrets belong outside Git.
 - Each app connects using its own database role. Only migrations use the owner;
-  see `infra/README.md`. Frontend images use `infra/nginx/frontend-domain.sh`
+  see `infra/README.md`. Frontend images use `infra/proxy/frontend-domain.sh`
   to substitute BASE_DOMAIN without embedding secrets.
 
 ## Calendar

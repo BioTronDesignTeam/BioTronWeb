@@ -23,7 +23,7 @@ out=/etc/nginx/conf.d
 
 fail() { echo "EDGE_SITES: $*" >&2; exit 1; }
 
-policy=$(grep -v '^#' "$sites/csp.template" | grep -v '^$')
+policy=$(grep -v '^#' "$sites/security-policy.template" | grep -v '^$')
 csp_map=$(mktemp)
 robots_map=$(mktemp)
 rm -f "$out/default.conf"
@@ -47,13 +47,13 @@ for entry in $EDGE_SITES; do
   case $flag in
     '') robots='' ;;
     noindex)
-      robots='include /etc/nginx/snippets/robots-noindex.conf;'
+      robots='include /etc/nginx/includes/robots-noindex.conf;'
       printf '    .%s "noindex, nofollow";\n' "$domain" >> "$robots_map" ;;
     *) fail "unknown flag ':$flag' in '$entry'; the only flag is :noindex" ;;
   esac
 
   INSTANCE=$instance BASE_DOMAIN=$domain ROBOTS=$robots envsubst '${INSTANCE} ${BASE_DOMAIN} ${ROBOTS}' \
-    < "$sites/site.conf.template" > "$out/site-$instance.conf"
+    < "$sites/routes.conf.template" > "$out/site-$instance.conf"
   printf '    .%s "%s";\n' "$domain" "$(printf '%s' "$policy" | BASE_DOMAIN=$domain envsubst '${BASE_DOMAIN}')" >> "$csp_map"
 done
 [ "$count" -gt 0 ] || fail 'name at least one instance'

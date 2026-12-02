@@ -1,80 +1,60 @@
 # Infrastructure
 
-Compose runs Postgres, the three apps, and optional independent edge/Infisical
-stacks. `scripts/launch` selects the Compose files, uses Infisical-injected settings,
-and creates the external networks. No CI job deploys or publishes these images.
+Each service directory keeps its Compose definition beside the image and
+configuration it uses. The repository-root `docker-compose.yml` combines the
+database and three applications. The public proxy and Infisical have independent
+lifecycles.
 
-| Path | Purpose |
+| Directory / file | Purpose |
 | --- | --- |
-| `docker-compose.yml` | Postgres and the idempotent Sprinter role initializer |
-| `postgres/init/` | Application database role and grants |
-| `migrate/` | Pinned Prisma CLI, migrations, and per-app grants |
-| `edge/docker-compose.yml` | Nginx and optional cloudflared |
-| `nginx/` | Edge routes/security headers and frontend domain substitution |
-| `infisical/` | Independent secrets store with its own Postgres and Redis |
-| `no-host-ports.yml` | Remove host ports for explicitly named instances |
-| `tests/` | Compose, edge, database-role, CSP, and line-ending regression tests |
+| `database/compose.yml` | Application Postgres and the role initialization job |
+| `database/initialize-roles.sh` | Create/rotate Sprinter's restricted database login |
+| `database/migration-runner/` | Prisma CLI image, command wrapper, and post-migration grants |
+| `proxy/` | Nginx image, routing/security configuration, and Compose stack with cloudflared |
+| `infisical/` | Independent secrets store and its setup/settings guide |
+| `no-host-ports.yml` | Remove application/database host ports for named instances |
+| `tests/` | Compose, proxy, database permissions, secret injection, and repository conventions |
 
-## Local use
+Actual schemas and migration history belong to each app, currently
+`apps/sprinter/prisma/`. The migration-runner directory contains tooling, not
+the application's migration history. Database role initialization runs before
+migrations; grants are reapplied afterward.
 
-Configure the Infisical CLI as described in [the secrets guide](infisical/README.md).
-Store local and deployed settings there; no app or edge env files are read.
+## Run
+
+Authenticate and select your Infisical environment using
+[the Infisical guide](infisical/README.md), then run from the repository root:
 
 ```bash
 scripts/with-secrets stack scripts/launch infra
 scripts/with-secrets stack scripts/launch web --build
-scripts/with-secrets stack scripts/launch edge --no-tunnel --build   # only if testing edge routing
-scripts/launch stop                     # preserve all database volumes
+scripts/with-secrets stack scripts/launch edge --no-tunnel --build
+scripts/launch stop
 ```
 
-Local service ports bind to loopback only. Never open a public tunnel from a
-development checkout. GitHub sign-in must be configured independently in ExoGUI
-and Sprinter; see `go/authclient/README.md`. The public website needs no credentials.
+Keep the tunnel closed locally. Named instances use
+`scripts/with-secrets stack scripts/launch all --instance <name> --build`;
+each retains its own network and database volume and publishes no host ports.
+The proxy joins the instance networks selected by `EDGE_SITES` and routes each
+hostname to the matching application. Its templates and includes live directly
+under `proxy/`; `configure-sites.sh` is installed as a numbered Nginx entrypoint.
 
-## Explicit instances
+Only Sprinter uses the application database. Its API role can change data in
+its own schema; migration commands use a separate owner URL. Create a migration
+with `scripts/with-secrets sprinter infra/database/migration-runner/run.sh sprinter dev --name <name>`.
+No merge publishes images, deploys services, or changes a host. Use
+`scripts/launch` to select Compose files and create the required networks.
 
-`scripts/launch all --instance <name> --build` uses injected settings,
-an independent Compose project `biotron-<name>`, network, and database volume.
-Named instances publish no host ports. Supply app-prefixed database URLs, GitHub
-credentials, signing keys, frontend/callback URLs, secure-cookie settings, and
-public build configuration explicitly. The Infisical wrapper injects them; it does not derive credentials or URLs.
-Never share networks, databases, or credentials between instances.
-
-The edge project joins the networks selected by `EDGE_SITES` and reaches apps
-through instance-qualified service aliases. Within each hostname `/` serves
-the frontend and `/api/` the backend. `:noindex` on an EDGE_SITES entry keeps
-that instance out of search engines. Frontend images substitute BASE_DOMAIN
-through `nginx/frontend-domain.sh`; no browser bundle may contain a secret.
-
-Cloudflare Tunnel is the only public ingress. Administer hosts through Tailscale;
-do not expose SSH, Nginx, app, or Postgres ports publicly. The tunnel token is a
-read-only Compose secret supplied through `CLOUDFLARE_TUNNEL_TOKEN`. The edge
-keeps restrictive CSP, read-only filesystems, and explicit trusted proxy addresses.
-Do not widen proxy trust or HSTS as unrelated work.
-
-## Database
-
-Only Sprinter requires Postgres. `sprinter_app` has data rights in its own schema,
-without DDL, superuser, or temporary-table rights. Only migrations use the owner.
-Set `POSTGRES_PASSWORD` and `SPRINTER_DB_PASSWORD`; `postgres-roles` initializes
-or rotates the application login before `sprinter-migrate` applies migrations.
-Schema changes and Prisma migrations must agree. The old Auth/Calendar schemas
-are preserved until separately backed up and retired; updates never drop them.
-
-Keep independent backups before changing a PostgreSQL major version or secrets
-store version. Infisical upgrades are deliberate and outside Dependabot's scope;
-see `infisical/README.md`. Never delete volumes as part of an image update.
-
-## Checks
+## Validate
 
 ```bash
-mise run runtime    # image pins, Compose, real edge and database-role checks
-mise run database   # disposable PostgreSQL, migration parity, Sprinter live tests
-mise run check      # all CI checks, also frontend/backend/security/hooks
+mise run database   # disposable PostgreSQL, migration parity and live tests
+mise run runtime    # image pins, Compose, proxy, permissions and configuration tests
+mise run check      # all checks used by CI
 ```
 
-Database checks create isolated fixture databases with random test passwords and
-remove their containers at exit. Native hosts use a random loopback forwarded
-port; agent containers use an isolated port in their own network namespace.
-`scripts/check-prisma` requires an explicit disposable PostgreSQL URL when run
-directly. No test connects to a deployed instance.
+Tests use disposable containers, networks and fixture credentials. They never
+connect to deployed databases or fetch a real Infisical environment. Keep
+database and Infisical backups before upgrades; never remove persistent volumes
+as part of routine image updates. See `infisical/README.md` for the independent
+store's bootstrap and recovery instructions.

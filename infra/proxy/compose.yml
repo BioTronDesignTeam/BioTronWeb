@@ -7,13 +7,13 @@ name: biotron-edge
 services:
   nginx:
     build:
-      context: ../nginx
+      context: .
       dockerfile: Dockerfile
     image: ${IMAGE_REGISTRY:-biotron-}edge-nginx:${IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
       # <instance>=<domain>[:noindex] pairs, space separated.
-      # See ../nginx/docker-entrypoint.d/40-biotron-sites.sh.
+      # See configure-sites.sh.
       EDGE_SITES: ${EDGE_SITES:?set EDGE_SITES, such as staging=uwbiotron.dev:noindex prod=uwbiotron.ca}
       # Nginx takes the client's address from Cf-Connecting-Ip only on a
       # connection from this network, which holds cloudflared and Nginx alone.

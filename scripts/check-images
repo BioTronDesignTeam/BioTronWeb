@@ -12,9 +12,9 @@
 #   - The tools of development are those of production: the Go and the Node
 #     of mise.toml are those of the golang and node images
 #     that build the apps, every Nginx image is one version, and the Prisma
-#     of infra/migrate is the version that README.md and AGENTS.md name.
+#     of infra/database/migration-runner is the version that README.md and AGENTS.md name.
 #   - The devcontainer and the prisma job of CI run the Postgres of
-#     infra/docker-compose.yml. Dependabot moves the compose files, not the
+#     infra/database/compose.yml. Dependabot moves the compose files, not the
 #     CI service, so this check makes the CI line follow.
 #
 # gcr.io/distroless images publish no version tags: their tag names the
@@ -117,18 +117,18 @@ same Node "$(mise_version node)" "$(versions node "${node_images[@]}")" 'the fro
 nginx=$(versions nginx "${dockerfiles[@]}")
 echo "Nginx: ${nginx:-(not found)} in the Dockerfiles"
 if [[ -z $nginx || $nginx == *' '* ]]; then
-  fail 'Give every Nginx image one version: the frontends and infra/nginx serve the same way.'
+  fail 'Give every Nginx image one version: the frontends and infra/proxy serve the same way.'
 fi
 
-prisma=$(sed -nE 's/^ *"prisma": *"([^"]+)".*/\1/p' infra/migrate/package.json)
-locked=$(jq -r '.packages["node_modules/prisma"].version // empty' infra/migrate/package-lock.json)
+prisma=$(sed -nE 's/^ *"prisma": *"([^"]+)".*/\1/p' infra/database/migration-runner/package.json)
+locked=$(jq -r '.packages["node_modules/prisma"].version // empty' infra/database/migration-runner/package-lock.json)
 readme=$(sed -nE 's/^\| Prisma \| ([^ |]+) \|.*/\1/p' README.md)
 agents=$(sed -nE "s/.*Prisma stays on \`([^\`]+)\`.*/\\1/p" AGENTS.md)
-echo "Prisma: ${prisma:-(not found)} in infra/migrate/package.json, ${locked:-(not found)} in its lockfile, ${readme:-(not found)} in README.md, ${agents:-(not found)} in AGENTS.md"
+echo "Prisma: ${prisma:-(not found)} in infra/database/migration-runner/package.json, ${locked:-(not found)} in its lockfile, ${readme:-(not found)} in README.md, ${agents:-(not found)} in AGENTS.md"
 if [[ ! $prisma =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  fail 'Pin prisma to an exact version in infra/migrate/package.json.'
+  fail 'Pin prisma to an exact version in infra/database/migration-runner/package.json.'
 elif [[ $locked != "$prisma" || $readme != "$prisma" || $agents != "$prisma" ]]; then
-  fail "Name Prisma $prisma in infra/migrate/package-lock.json (npm install --prefix infra/migrate), the README.md tool table, and AGENTS.md."
+  fail "Name Prisma $prisma in infra/database/migration-runner/package-lock.json (npm install --prefix infra/database/migration-runner), the README.md tool table, and AGENTS.md."
 fi
 
 [[ $failed -eq 0 ]]

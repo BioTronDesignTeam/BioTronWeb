@@ -1,6 +1,6 @@
 # Resource-loading half of the edge Content-Security-Policy, enforced.
 #
-# 40-biotron-sites.sh fills ${BASE_DOMAIN} in the policy line at the bottom
+# configure-sites.sh fills ${BASE_DOMAIN} in the policy line at the bottom
 # once per instance in EDGE_SITES and maps each domain to its own policy, so
 # every instance names only its own product subdomains. nginx.conf sends the
 # mapped value as Content-Security-Policy at http level, beside the
@@ -25,7 +25,7 @@
 # each index.html has a small <style>. A style cannot run code.
 #
 # Violations are reported to the edge (report-uri, report-to), which logs
-# them: see snippets/csp-report.conf.
+# them: see includes/security-reports.conf.
 #
 # The directives were derived by reading what the apps actually load, and
 # checked by browsing every app with the policy enforced:

@@ -28,7 +28,6 @@ Dockerfile.* text eol=lf
 # Shell scripts run inside Linux containers and on the deploy host, where a
 # CR ends up in the interpreter name (`env: can't execute 'bash\r'`).
 *.sh text eol=lf
-infra/migrate/migrate text eol=lf
 scripts/* text eol=lf
 infra/tests/* text eol=lf
 
@@ -38,7 +37,7 @@ infra/tests/* text eol=lf
 *.template text eol=lf
 
 # Each index.html carries the inline theme bootstrap, whose SHA-256 the edge's
-# Content-Security-Policy names (infra/nginx/sites/csp.template). A CRLF copy
+# Content-Security-Policy names (infra/proxy/security-policy.template). A CRLF copy
 # hashes differently, so a local build would break its own script. Prettier
 # checks HTML too.
 *.html text eol=lf

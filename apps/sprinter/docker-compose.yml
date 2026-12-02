@@ -2,15 +2,15 @@ name: biotron-sprinter
 
 services:
   sprinter-migrate:
-    # The one migrate image (infra/migrate), applying this app's migrations.
+    # The one migrate image (infra/database/migration-runner), applying this app's migrations.
     image: ${IMAGE_REGISTRY:-biotron-}migrate:${IMAGE_TAG:-local}
     build:
       context: ../..
-      dockerfile: infra/migrate/Dockerfile
+      dockerfile: infra/database/migration-runner/Dockerfile
     command: ["sprinter"]
     environment:
       # The cluster owner, which owns the schema. The API connects as its own
-      # role (infra/postgres/init/05-app-roles.sh).
+      # role (infra/database/initialize-roles.sh).
       DATABASE_URL: ${SPRINTER_MIGRATE_DATABASE_URL:-${MIGRATE_DATABASE_URL:-${SPRINTER_DATABASE_URL:-${DATABASE_URL:-}}}}
     networks:
       - biotron

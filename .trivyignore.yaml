@@ -13,4 +13,4 @@ misconfigurations:
       - apps/biotron/frontend/Dockerfile
       - apps/exogui/frontend/Dockerfile
       - apps/sprinter/frontend/Dockerfile
-      - infra/nginx/Dockerfile
+      - infra/proxy/Dockerfile

@@ -12,7 +12,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-image=$(sed -nE 's/^ *image: (postgres:[^[:space:]]+).*/\1/p' infra/docker-compose.yml | head -n 1)
+image=$(sed -nE 's/^ *image: (postgres:[^[:space:]]+).*/\1/p' infra/database/compose.yml | head -n 1)
 password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 self=$(hostname)
 if docker inspect "$self" >/dev/null 2>&1; then

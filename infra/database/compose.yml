@@ -1,8 +1,8 @@
 # Postgres for one instance. The root docker-compose.yml includes this
 # file, so an instance's data services and apps form one Compose project:
 # `biotron` locally, `biotron-<instance>` from `./scripts/launch --instance <instance>`.
-# The edge Nginx and tunnel live in edge/docker-compose.yml and the secrets
-# manager in infisical/docker-compose.yml, each with its own lifecycle.
+# The edge Nginx and tunnel live in ../proxy/compose.yml and the secrets
+# manager in ../infisical/compose.yml, each with its own lifecycle.
 # BIOTRON_NETWORK and BIOTRON_INSTANCE keep two instances on one host apart;
 # ./scripts/launch sets both and creates the external network.
 name: biotron-infrastructure
@@ -15,7 +15,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-biotron}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: ${POSTGRES_DB:-biotron}
-      # Each app's own role (postgres/init/05-app-roles.sh).
+      # Each app's own role (initialize-roles.sh).
       SPRINTER_DB_PASSWORD: ${SPRINTER_DB_PASSWORD:-}
     volumes:
       # Postgres 18 images store data in a major-version-specific directory
@@ -27,7 +27,7 @@ services:
       - postgres-data:/var/lib/postgresql
       # Creates the Sprinter app role on a fresh cluster. The
       # postgres-roles service below runs the same scripts on every start.
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./initialize-roles.sh:/docker-entrypoint-initdb.d/initialize-roles.sh:ro
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
@@ -54,8 +54,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-biotron}
       SPRINTER_DB_PASSWORD: ${SPRINTER_DB_PASSWORD:-}
     volumes:
-      - ./postgres/init:/init:ro
-    entrypoint: ["bash", "-ec", "for script in /init/*.sh; do bash \"$$script\"; done"]
+      - ./initialize-roles.sh:/initialize-roles.sh:ro
+    entrypoint: ["bash", "/initialize-roles.sh"]
     depends_on:
       postgres:
         condition: service_healthy
