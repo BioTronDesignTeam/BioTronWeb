@@ -3,7 +3,7 @@
 check what each database role can and cannot do. Needs a Docker daemon; the
 containers, network, and image it makes are removed at the end.
 
-    python3 infra/tests/test-database-roles.py
+    python3 infra/tests/test-database-permissions.py
 """
 import os
 from pathlib import Path
@@ -33,7 +33,7 @@ def docker_available():
 
 
 def postgres_image():
-    compose = (ROOT / 'infra/docker-compose.yml').read_text()
+    compose = (ROOT / 'infra/database/compose.yml').read_text()
     return re.search(r'image: (postgres:\S+)', compose).group(1)
 
 
@@ -54,7 +54,7 @@ class DatabaseRoleTests(unittest.TestCase):
             cls.run_roles()
             cls.sql("biotron", OWNER_PASSWORD, "CREATE SCHEMA private; CREATE TABLE private.secret (x int)")
             if not cls.prebuilt:
-                docker('build', '-q', '-t', cls.migrate_image, '-f', str(ROOT / 'infra/migrate/Dockerfile'),
+                docker('build', '-q', '-t', cls.migrate_image, '-f', str(ROOT / 'infra/database/migration-runner/Dockerfile'),
                        str(ROOT))
             for app in DATABASE_APPS:
                 cls.migrate(app)
@@ -77,23 +77,23 @@ class DatabaseRoleTests(unittest.TestCase):
         return args
 
     @classmethod
-    def with_init_scripts(cls, container, destination):
+    def copy_role_initializer(cls, container, destination):
         # Copied rather than bind-mounted, so the test also works when the
         # Docker daemon cannot see this checkout's path.
-        docker('cp', str(ROOT / 'infra/postgres/init') + '/.', f'{container}:{destination}')
+        docker('cp', str(ROOT / 'infra/database/initialize-roles.sh'), f'{container}:{destination}')
 
     @classmethod
     def start_postgres(cls):
         container = f'{cls.name}-pg'
         docker('create', '--name', container, '--network', cls.name, '--network-alias', 'postgres',
                *cls.env_args(), cls.image)
-        cls.with_init_scripts(container, '/docker-entrypoint-initdb.d')
+        cls.copy_role_initializer(container, '/docker-entrypoint-initdb.d/initialize-roles.sh')
         docker('start', container)
         cls.address = docker('inspect', '--format',
                              '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}',
                              container).stdout.strip()
         # Ready over TCP only once the init scripts are done, as the
-        # healthcheck in infra/docker-compose.yml asks.
+        # healthcheck in infra/database/compose.yml asks.
         for _ in range(120):
             if docker('exec', container, 'pg_isready', '-q', '-h', '127.0.0.1', '-U', 'biotron',
                       check=False).returncode == 0:
@@ -108,9 +108,9 @@ class DatabaseRoleTests(unittest.TestCase):
         docker('create', '--name', container, '--network', cls.name,
                *cls.env_args(PGHOST='postgres', PGPASSWORD=OWNER_PASSWORD, **extra),
                '--entrypoint', 'bash', cls.image, '-ec',
-               'for script in /init/*.sh; do bash "$script"; done')
+               'bash /initialize-roles.sh')
         try:
-            cls.with_init_scripts(container, '/init')
+            cls.copy_role_initializer(container, '/initialize-roles.sh')
             result = docker('start', '-a', container, check=False)
             if result.returncode != 0:
                 raise AssertionError(result.stdout + result.stderr)
@@ -189,6 +189,20 @@ class DatabaseRoleTests(unittest.TestCase):
             result = self.migrate(app, check=False)
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertIn(message, result.stderr)
+
+
+class DatabaseGrantTests(unittest.TestCase):
+    """The role scripts and the grants the migrate image makes agree."""
+
+    def test_retired_services_have_no_source_or_reader_role(self):
+        for name in ('auth', 'calendar'):
+            self.assertFalse((ROOT / 'apps' / name).exists())
+        self.assertFalse((ROOT / 'infra/database/initialize-reader.sh').exists())
+
+    def test_every_app_with_a_schema_has_its_grants_file(self):
+        for app in DATABASE_APPS:
+            sql = (ROOT / f'infra/database/migration-runner/grants/{app}.sql').read_text()
+            self.assertIn(f"rolname = '{app}_app'", sql)
 
 
 if __name__ == '__main__':

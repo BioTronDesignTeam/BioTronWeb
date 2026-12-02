@@ -27,8 +27,6 @@ FROM nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f8
 # The Alpine packages get their security fixes between base image updates.
 RUN apk upgrade --no-cache
 
-COPY --chmod=0755 infra/nginx/frontend-domain.sh /docker-entrypoint.d/40-domain.sh
-RUN chmod +x /docker-entrypoint.d/40-domain.sh
 
 COPY apps/sprinter/frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/sprinter/frontend/dist /usr/share/nginx/html

@@ -4,7 +4,7 @@
 # database and, through ?schema=, the app's schema, where Prisma keeps that
 # app's _prisma_migrations history. It connects as the cluster owner, which
 # owns every schema; the app itself connects as its own role (see
-# infra/postgres/init/05-app-roles.sh).
+# infra/database/initialize-roles.sh).
 #
 #   migrate <app>                    apply what is pending (migrate deploy),
 #                                    then grants/<app>.sql
@@ -13,12 +13,12 @@
 #
 # The migrate image runs it with the app's name, as each app's *-migrate
 # service does. For native development, run `mise run install`, then use
-# scripts/with-secrets sprinter infra/migrate/migrate from the repository root.
+# scripts/with-secrets sprinter infra/database/migration-runner/run.sh from the repository root.
 # Supply SPRINTER_MIGRATE_DATABASE_URL for owner access separately from the app.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
-root=$(cd "$here/../.." && pwd)
+root=$(cd "$here/../../.." && pwd)
 prisma=$here/node_modules/.bin/prisma
 
 app=${1:-}

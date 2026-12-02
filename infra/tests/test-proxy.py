@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Build the edge image and check what 40-biotron-sites.sh renders and what
+"""Build the edge image and check what configure-sites.sh renders and what
 the running Nginx answers. Needs a Docker daemon; the image and containers it
 makes are removed at the end.
 
-    python3 infra/tests/test-edge.py
+    python3 infra/tests/test-proxy.py
 """
+import base64
+import hashlib
 from pathlib import Path
+import re
 import subprocess
 import time
 import unittest
@@ -32,7 +35,7 @@ class EdgeTests(unittest.TestCase):
     def setUpClass(cls):
         cls.name = 'biotron-edge-test-' + uuid.uuid4().hex[:8]
         cls.image = cls.name
-        docker('build', '-q', '-t', cls.image, str(ROOT / 'infra/nginx'))
+        docker('build', '-q', '-t', cls.image, str(ROOT / 'infra/proxy'))
         cls.containers = []
 
     @classmethod
@@ -47,7 +50,7 @@ class EdgeTests(unittest.TestCase):
         if subnet is not None:
             env += ['-e', f'EDGE_SUBNET={subnet}']
         return docker('run', '--rm', *env, '--entrypoint', 'sh', self.image, '-c',
-                      '/docker-entrypoint.d/40-biotron-sites.sh && nginx -t -q && '
+                      '/docker-entrypoint.d/40-configure-sites.sh && nginx -t -q && '
                       'ls /etc/nginx/conf.d && cat /etc/nginx/conf.d/01-maps.conf '
                       '/etc/nginx/conf.d/02-real-ip.conf', check=False)
 
@@ -146,6 +149,43 @@ class EdgeTests(unittest.TestCase):
         container = self.start(subnet='127.0.0.0/8')
         self.get(container, 'www.uwbiotron.ca', '/x', 'Cf-Connecting-Ip: 6.6.6.6')
         self.assertIn('"client_ip":"6.6.6.6"', docker('logs', container).stdout)
+
+
+class ContentSecurityPolicyTests(unittest.TestCase):
+    """The edge's enforced CSP allows exactly the inline scripts the apps ship."""
+
+    def policy(self):
+        template = (ROOT / 'infra/proxy/security-policy.template').read_text()
+        line = '\n'.join(l for l in template.splitlines() if l and not l.startswith('#'))
+        return dict((d.split()[0], d.split()[1:]) for d in line.split('; '))
+
+    def test_every_inline_script_matches_a_hash_in_the_policy(self):
+        script_src = self.policy()['script-src']
+        self.assertNotIn("'unsafe-inline'", script_src)
+        allowed = {s[len("'sha256-"):-1] for s in script_src if s.startswith("'sha256-")}
+        pages = sorted(ROOT.glob('apps/*/frontend/index.html'))
+        self.assertEqual(len(pages), 3)
+        found = set()
+        for page in pages:
+            html = page.read_bytes()
+            for attributes, body in re.findall(rb'<script([^>]*)>(.*?)</script>', html, re.S):
+                if b'src=' in attributes:
+                    continue
+                digest = base64.b64encode(hashlib.sha256(body).digest()).decode()
+                self.assertIn(digest, allowed, f'{page.relative_to(ROOT)}: an inline script '
+                              'whose hash is not in infra/proxy/security-policy.template')
+                found.add(digest)
+        # No stale hash stays behind to allow a script nobody ships.
+        self.assertEqual(found, allowed)
+
+    def test_violations_are_reported_to_the_edge(self):
+        policy = self.policy()
+        self.assertEqual(policy['report-uri'], ['/_edge/csp-report'])
+        self.assertEqual(policy['report-to'], ['csp'])
+        nginx_conf = (ROOT / 'infra/proxy/nginx.conf').read_text()
+        self.assertIn("add_header Content-Security-Policy $csp_policy always;", nginx_conf)
+        self.assertIn('Reporting-Endpoints \'csp="/_edge/csp-report"\'', nginx_conf)
+        self.assertNotIn('Report-Only $', nginx_conf)
 
 
 if __name__ == '__main__':

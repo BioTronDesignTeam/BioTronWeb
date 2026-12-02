@@ -53,7 +53,7 @@ cd "$root"
 
 apps='biotron exogui sprinter'
 # postgres-roles is a one-shot that brings the database roles up to date
-# before any migration; see infra/postgres/init.
+# before any migration; see infra/database.
 infra_services='postgres postgres-roles'
 target='' build=false pull=false tunnel=true dry_run=false excluded='' stop_target='all' instance=''
 
@@ -153,7 +153,7 @@ BIOTRON_EDGE_ADDRESS=$(instance_prefix "${instance:-local}").2
 stack_compose() { run docker compose -p "$project" "${stack_files[@]}" "$@"; }
 stack_config() { docker compose -p "$project" "${stack_files[@]}" config "$@"; }
 
-edge_files=(-f infra/edge/docker-compose.yml)
+edge_files=(-f infra/proxy/compose.yml)
 edge_compose() { run docker compose "${edge_files[@]}" --env-file /dev/null "$@"; }
 
 # An instance's network. The unnamed laptop instance is `local` to the edge.
@@ -181,7 +181,7 @@ edge_override() {
   done
 }
 secrets_compose() {
-  run docker compose -f infra/infisical/docker-compose.yml --env-file "${INFISICAL_BOOTSTRAP_FILE:-/etc/biotron/infisical.env}" "$@"
+  run docker compose -f infra/infisical/compose.yml --env-file "${INFISICAL_BOOTSTRAP_FILE:-/etc/biotron/infisical.env}" "$@"
 }
 
 # The networks are external to every compose file, so infra, the apps, and the

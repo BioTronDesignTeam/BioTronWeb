@@ -1,6 +1,6 @@
 -- Runs after every `migrate sprinter` deploy, as the cluster owner (see
--- infra/migrate/migrate). A migration that recreates a table drops the grants
--- on it; this puts them back. infra/postgres/init/05-app-roles.sh creates the
+-- infra/database/migration-runner/run.sh). A migration that recreates a table drops the grants
+-- on it; this puts them back. infra/database/initialize-roles.sh creates the
 -- roles and the default privileges that cover each new table.
 DO $$
 BEGIN

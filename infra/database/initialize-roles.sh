@@ -13,13 +13,12 @@
 #
 # The postgres image runs this once on a fresh cluster, from
 # /docker-entrypoint-initdb.d/. The postgres-roles service of
-# infra/docker-compose.yml runs it again on every start of an instance, before
+# infra/database/compose.yml runs it again on every start of an instance, before
 # any migration, over the network as the owner (PGHOST, PGPASSWORD), so an
 # existing cluster gets the roles too and a password changed in Infisical
 # reaches the database on the next deploy. It is idempotent.
 #
 # Missing role passwords are skipped here; launch validates them before startup.
-# deploy without the Sprinter role.
 set -euo pipefail
 
 owner=${POSTGRES_USER:?POSTGRES_USER is not set}

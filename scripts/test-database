@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prepares a Postgres database for the backends' live tests (*_live_test.go)
-# the way a deploy does: the roles of infra/postgres/init, then every app's
+# the way a deploy does: the roles of infra/database, then every app's
 # migrations through the migrate image. Prints the test variables, one
 # KEY=value line each, for $GITHUB_ENV or `export`:
 #
@@ -10,7 +10,7 @@
 #                     which --host is reachable (host, or container:<id>)
 #   --host HOST:PORT  the Postgres server, as seen from that network
 #   --database NAME   created if missing (default biotron)
-#   --migrate-image   an infra/migrate image built already (default: build one)
+#   --migrate-image   an infra/database/migration-runner image built already (default: build one)
 #
 # PGUSER and PGPASSWORD name the cluster owner (default biotron). Each app's
 # test URL uses that app's own role, so the tests run with the rights the app
@@ -36,14 +36,14 @@ owner=${PGUSER:-biotron} owner_password=${PGPASSWORD:-}
 [[ -n $owner_password ]] || { echo 'test-database: set PGPASSWORD to the owner password' >&2; exit 2; }
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-image=$(sed -nE 's/^ *image: (postgres:[^[:space:]]+).*/\1/p' "$root/infra/docker-compose.yml" | head -n 1)
-[[ -n $image ]] || { echo 'test-database: no postgres image in infra/docker-compose.yml' >&2; exit 1; }
+image=$(sed -nE 's/^ *image: (postgres:[^[:space:]]+).*/\1/p' "$root/infra/database/compose.yml" | head -n 1)
+[[ -n $image ]] || { echo 'test-database: no postgres image in infra/database/compose.yml' >&2; exit 1; }
 pg_host=${host%:*} pg_port=${host##*:}
 say() { echo "test-database: $*" >&2; }
 
 sprinter_password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 
-# One helper container from the postgres image, with infra/postgres/init
+# One helper container from the postgres image, with infra/database
 # copied in rather than mounted, so this works from inside a container whose
 # paths the Docker daemon cannot see.
 helper() {
@@ -52,7 +52,7 @@ helper() {
   docker create --name "$name" --network "$network" -e PGHOST="$pg_host" -e PGPORT="$pg_port" \
     -e PGUSER="$owner" -e PGPASSWORD="$owner_password" -e POSTGRES_USER="$owner" -e POSTGRES_DB="$database" \
     -e SPRINTER_DB_PASSWORD="$sprinter_password" --entrypoint bash "$image" -ec "$1" >/dev/null
-  docker cp "$root/infra/postgres/init/." "$name:/init" >/dev/null
+  docker cp "$root/infra/database/initialize-roles.sh" "$name:/initialize-roles.sh" >/dev/null
   docker start -a "$name" >&2 || { docker rm -fv "$name" >/dev/null; return 1; }
   docker rm -fv "$name" >/dev/null
 }
@@ -63,12 +63,12 @@ helper 'for _ in $(seq 60); do pg_isready -q -d postgres && exit 0; sleep 1; don
 say "creating the database $database and the roles"
 helper "psql -XAtq -d postgres -c \"SELECT 1 FROM pg_database WHERE datname = '$database'\" | grep -q 1 ||
   psql -Xq -d postgres -c 'CREATE DATABASE $database'
-for script in /init/*.sh; do bash \"\$script\"; done"
+bash /initialize-roles.sh"
 
 if [[ -z $migrate_image ]]; then
   migrate_image=biotron-test-migrate:local
   say "building $migrate_image"
-  docker build -q -t "$migrate_image" -f "$root/infra/migrate/Dockerfile" "$root" >/dev/null
+  docker build -q -t "$migrate_image" -f "$root/infra/database/migration-runner/Dockerfile" "$root" >/dev/null
 fi
 url() { local credentials=$1:$2; echo "postgresql://$credentials@$host/$database${3:+?schema=$3}"; }
 say 'migrating sprinter'

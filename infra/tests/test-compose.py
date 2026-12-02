@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 """Exercise real Compose interpolation and launch selection, without a daemon."""
-import base64
-import hashlib
 import json
 import os
 import re
@@ -34,8 +32,8 @@ class RuntimeConfigTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        paths = ['scripts/launch', 'scripts/with-secrets', 'docker-compose.yml', 'infra/docker-compose.yml',
-                 'infra/edge/docker-compose.yml', 'infra/infisical/docker-compose.yml',
+        paths = ['scripts/launch', 'scripts/with-secrets', 'docker-compose.yml', 'infra/database/compose.yml',
+                 'infra/proxy/compose.yml', 'infra/infisical/compose.yml',
                  'infra/no-host-ports.yml']
         paths += [f'apps/{app}/docker-compose.yml' for app in APPS]
         for path in paths:
@@ -120,7 +118,7 @@ class RuntimeConfigTests(unittest.TestCase):
         for app in DATABASE_APPS:
             service = services[f'{app}-migrate']
             self.assertEqual(service['image'], 'biotron-migrate:local')
-            self.assertEqual(service['build']['dockerfile'], 'infra/migrate/Dockerfile')
+            self.assertEqual(service['build']['dockerfile'], 'infra/database/migration-runner/Dockerfile')
             self.assertEqual(service['command'], [app])
 
     def test_exogui_needs_no_database(self):
@@ -151,14 +149,14 @@ class RuntimeConfigTests(unittest.TestCase):
 
     def test_edge_uses_environment_backed_tunnel_secret(self):
         self.env.update(EDGE_SITES='prod=example.test', CLOUDFLARE_TUNNEL_TOKEN='fixture-tunnel')
-        config = self.config('-f', 'infra/edge/docker-compose.yml', '--env-file', '/dev/null')
+        config = self.config('-f', 'infra/proxy/compose.yml', '--env-file', '/dev/null')
         self.assertEqual(config['secrets']['cloudflare_tunnel_token']['environment'],
                          'CLOUDFLARE_TUNNEL_TOKEN')
         self.assertNotIn('CLOUDFLARE_TUNNEL_TOKEN',
                          config['services']['cloudflared'].get('environment', {}))
 
     def test_edge_ignores_legacy_env_files(self):
-        path = self.root / 'infra/edge/.env'
+        path = self.root / 'infra/proxy/.env'
         path.write_text('EDGE_SITES=prod=must-not-load.example.test\n')
         self.env['EDGE_ENV_FILE'] = str(path)
         self.env['EDGE_SITES'] = 'staging=staging.example.test'
@@ -168,11 +166,11 @@ class RuntimeConfigTests(unittest.TestCase):
 
     def test_edge_is_its_own_project(self):
         self.env.update(POSTGRES_PASSWORD='fixture-db', SPRINTER_READER_PASSWORD='fixture-reader')
-        infra = self.config('-f', 'infra/docker-compose.yml', '--env-file', '/dev/null')
+        infra = self.config('-f', 'infra/database/compose.yml', '--env-file', '/dev/null')
         self.assertEqual(sorted(infra['services']), ['postgres', 'postgres-roles'])
         self.env['EDGE_SITES'] = 'local=localhost'
         result = self.run_command('./scripts/launch', 'edge', '--no-tunnel', '--dry-run')
-        self.assertIn('infra/edge/docker-compose.yml', result.stdout)
+        self.assertIn('infra/proxy/compose.yml', result.stdout)
         self.assertTrue(result.stdout.rstrip().endswith('up -d nginx'), result.stdout)
         self.run_command('./scripts/launch', 'infra', '--no-tunnel', '--dry-run', success=False)
 
@@ -201,7 +199,7 @@ class RuntimeConfigTests(unittest.TestCase):
         for path in ('apps/exogui/docker-compose.yml', 'apps/sprinter/docker-compose.yml'):
             self.assertNotIn('172.16.0.0/12', (ROOT / path).read_text(), path)
         self.env['EDGE_SITES'] = 'prod=example.test'
-        edge = self.config('-f', 'infra/edge/docker-compose.yml', '--env-file', '/dev/null')
+        edge = self.config('-f', 'infra/proxy/compose.yml', '--env-file', '/dev/null')
         self.assertEqual(edge['networks']['edge']['ipam']['config'], [{'subnet': '10.213.255.0/29'}])
         self.assertEqual(edge['services']['nginx']['environment']['EDGE_SUBNET'], '10.213.255.0/29')
 
@@ -217,17 +215,17 @@ class RuntimeConfigTests(unittest.TestCase):
                     aliases.update((net or {}).get('aliases') or [])
             self.assertTrue({f'{prefix}-{name}' for name in edge_targets} <= aliases)
         # Every upstream the edge names is one of those aliases.
-        template = (ROOT / 'infra/nginx/sites/site.conf.template').read_text()
+        template = (ROOT / 'infra/proxy/routes.conf.template').read_text()
         upstreams = set(re.findall(r'http://\$\{INSTANCE\}-([a-z-]+):', template))
         self.assertEqual(upstreams, edge_targets)
 
     def test_every_server_of_an_instance_can_turn_crawlers_away(self):
-        template = (ROOT / 'infra/nginx/sites/site.conf.template').read_text()
+        template = (ROOT / 'infra/proxy/routes.conf.template').read_text()
         servers = template.count('\nserver {')
         self.assertEqual(template.count('    ${ROBOTS}\n'), servers)
-        nginx_conf = (ROOT / 'infra/nginx/nginx.conf').read_text()
+        nginx_conf = (ROOT / 'infra/proxy/nginx.conf').read_text()
         self.assertIn('add_header X-Robots-Tag $robots_tag always;', nginx_conf)
-        snippet = (ROOT / 'infra/nginx/snippets/robots-noindex.conf').read_text()
+        snippet = (ROOT / 'infra/proxy/includes/robots-noindex.conf').read_text()
         self.assertIn('Disallow: /', snippet)
 
     def test_local_project_keeps_its_names(self):
@@ -320,7 +318,7 @@ class RuntimeConfigTests(unittest.TestCase):
     def test_infisical_is_independent_and_loopback_only(self):
         self.env.update(ENCRYPTION_KEY='fixture-key', AUTH_SECRET='fixture-auth',
                         INFISICAL_DB_PASSWORD='fixture-db')
-        config = self.config('-f', 'infra/infisical/docker-compose.yml',
+        config = self.config('-f', 'infra/infisical/compose.yml',
                              '--env-file', '/dev/null')
         self.assertEqual(config['name'], 'biotron-secrets')
         self.assertNotIn('biotron', config['networks'])
@@ -336,92 +334,8 @@ class RuntimeConfigTests(unittest.TestCase):
             'INFISICAL_DB_PASSWORD=fixture-db\n')
         self.env['INFISICAL_BOOTSTRAP_FILE'] = str(self.root / 'bootstrap.env')
         result = self.run_command('./scripts/launch', 'secrets', '--dry-run')
-        self.assertIn('infra/infisical/docker-compose.yml', result.stdout)
+        self.assertIn('infra/infisical/compose.yml', result.stdout)
         self.run_command('./scripts/launch', 'stop', 'secrets', '--dry-run')
-
-
-class DatabaseGrantTests(unittest.TestCase):
-    """The role scripts and the grants the migrate image makes agree."""
-
-    def test_retired_services_have_no_source_or_reader_role(self):
-        for name in ('auth', 'calendar'):
-            self.assertFalse((ROOT / 'apps' / name).exists())
-        self.assertFalse((ROOT / 'infra/postgres/init/10-sprinter-reader.sh').exists())
-
-    def test_every_app_with_a_schema_has_its_grants_file(self):
-        for app in DATABASE_APPS:
-            sql = (ROOT / f'infra/migrate/grants/{app}.sql').read_text()
-            self.assertIn(f"rolname = '{app}_app'", sql)
-
-
-class ContentSecurityPolicyTests(unittest.TestCase):
-    """The edge's enforced CSP allows exactly the inline scripts the apps ship."""
-
-    def policy(self):
-        template = (ROOT / 'infra/nginx/sites/csp.template').read_text()
-        line = '\n'.join(l for l in template.splitlines() if l and not l.startswith('#'))
-        return dict((d.split()[0], d.split()[1:]) for d in line.split('; '))
-
-    def test_every_inline_script_matches_a_hash_in_the_policy(self):
-        script_src = self.policy()['script-src']
-        self.assertNotIn("'unsafe-inline'", script_src)
-        allowed = {s[len("'sha256-"):-1] for s in script_src if s.startswith("'sha256-")}
-        pages = sorted(ROOT.glob('apps/*/frontend/index.html'))
-        self.assertEqual(len(pages), 3)
-        found = set()
-        for page in pages:
-            html = page.read_bytes()
-            for attributes, body in re.findall(rb'<script([^>]*)>(.*?)</script>', html, re.S):
-                if b'src=' in attributes:
-                    continue
-                digest = base64.b64encode(hashlib.sha256(body).digest()).decode()
-                self.assertIn(digest, allowed, f'{page.relative_to(ROOT)}: an inline script '
-                              'whose hash is not in infra/nginx/sites/csp.template')
-                found.add(digest)
-        # No stale hash stays behind to allow a script nobody ships.
-        self.assertEqual(found, allowed)
-
-    def test_violations_are_reported_to_the_edge(self):
-        policy = self.policy()
-        self.assertEqual(policy['report-uri'], ['/_edge/csp-report'])
-        self.assertEqual(policy['report-to'], ['csp'])
-        nginx_conf = (ROOT / 'infra/nginx/nginx.conf').read_text()
-        self.assertIn("add_header Content-Security-Policy $csp_policy always;", nginx_conf)
-        self.assertIn('Reporting-Endpoints \'csp="/_edge/csp-report"\'', nginx_conf)
-        self.assertNotIn('Report-Only $', nginx_conf)
-
-
-class LineEndingTests(unittest.TestCase):
-    """Scripts and the files hashed or copied into images stay LF."""
-
-    def tracked(self):
-        result = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, capture_output=True,
-                                check=True)
-        return [name for name in result.stdout.decode().split('\0') if name]
-
-    def eol(self, paths):
-        result = subprocess.run(['git', 'check-attr', '-z', 'eol', '--stdin'], cwd=ROOT,
-                                input='\0'.join(paths).encode(), capture_output=True,
-                                check=True)
-        fields = result.stdout.decode().split('\0')
-        return {fields[i]: fields[i + 2] for i in range(0, len(fields) - 2, 3)}
-
-    @unittest.skipUnless(shutil.which('git') and (ROOT / '.git').exists(), 'not a git checkout')
-    def test_every_script_and_html_file_is_lf(self):
-        wanted = []
-        for name in self.tracked():
-            path = ROOT / name
-            if path.is_symlink() or not path.is_file():
-                continue
-            if name.endswith(('.sh', '.html', '.conf', '.template')):
-                wanted.append(name)
-                continue
-            with path.open('rb') as handle:
-                if handle.read(2) == b'#!':
-                    wanted.append(name)
-        self.assertIn('scripts/launch', wanted)
-        eol = self.eol(wanted)
-        self.assertEqual([name for name in wanted if eol.get(name) != 'lf'], [])
 
 
 if __name__ == '__main__':

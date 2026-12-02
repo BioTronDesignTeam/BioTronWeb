@@ -1,0 +1,9 @@
+# The build context of infra/database/migration-runner/Dockerfile, which builds from the
+# repository root: this folder and each app's Prisma schema and migrations.
+*
+!infra/database/migration-runner/package.json
+!infra/database/migration-runner/package-lock.json
+!infra/database/migration-runner/run.sh
+!infra/database/migration-runner/grants
+!apps/*/prisma/schema.prisma
+!apps/*/prisma/migrations

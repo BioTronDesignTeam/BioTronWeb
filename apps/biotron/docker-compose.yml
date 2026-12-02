@@ -2,8 +2,6 @@ name: biotron-biotron
 
 services:
   biotron-web:
-    environment:
-      BASE_DOMAIN: ${BASE_DOMAIN:-localhost}
     # Frontend readiness is visible through Docker health status.
     # Go API images have no shell or client to run a health probe.
     healthcheck:

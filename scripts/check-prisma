@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks every app's Prisma schema (apps/*/prisma) with the one Prisma CLI of
-# infra/migrate:
+# infra/database/migration-runner:
 #
 #   - prisma format --check: schema.prisma is formatted.
 #   - prisma migrate diff --exit-code: the migrations, applied in order to an
@@ -13,15 +13,15 @@
 # shadow database before it uses it. That URL needs a user that may create
 # databases. `mise run database` supplies its disposable PostgreSQL URL.
 #
-# Install the CLI first: npm ci --prefix infra/migrate.
+# Install the CLI first: npm ci --prefix infra/database/migration-runner.
 # `mise run database` runs this on its disposable test database.
 set -euo pipefail
 
 top=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$top"
-prisma=$top/infra/migrate/node_modules/.bin/prisma
+prisma=$top/infra/database/migration-runner/node_modules/.bin/prisma
 if [[ ! -x $prisma ]]; then
-  echo 'No Prisma CLI in infra/migrate: run npm ci --prefix infra/migrate first.' >&2
+  echo 'No Prisma CLI in infra/database/migration-runner: run npm ci --prefix infra/database/migration-runner first.' >&2
   exit 1
 fi
 # No update notice, and no check for a newer version.
@@ -50,7 +50,7 @@ for schema in apps/*/prisma/schema.prisma; do
   app=${app%%/*}
   echo "== $app"
   if ! "$prisma" format --check --schema "$schema"; then
-    echo "Run infra/migrate/node_modules/.bin/prisma format --schema $schema." >&2
+    echo "Run infra/database/migration-runner/node_modules/.bin/prisma format --schema $schema." >&2
     failed=1
   fi
 
@@ -66,7 +66,7 @@ for schema in apps/*/prisma/schema.prisma; do
     --from-migrations "$dir/migrations" --to-schema-datamodel "$schema" \
     --shadow-database-url "$url" || status=$?
   if [[ $status -eq 2 ]]; then
-    echo "The migrations of apps/$app differ from schema.prisma: the SQL above is the difference. Write the change as a migration (infra/migrate/migrate $app dev --name <name>), or fix schema.prisma to describe the database." >&2
+    echo "The migrations of apps/$app differ from schema.prisma: the SQL above is the difference. Write the change as a migration (infra/database/migration-runner/run.sh $app dev --name <name>), or fix schema.prisma to describe the database." >&2
   fi
   if [[ $status -ne 0 ]]; then failed=1; fi
 done

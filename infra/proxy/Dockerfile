@@ -6,6 +6,6 @@ FROM nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f8
 RUN apk upgrade --no-cache
 
 COPY nginx.conf /etc/nginx/nginx.conf
-COPY snippets /etc/nginx/snippets
-COPY sites /etc/nginx/sites
-COPY --chmod=0755 docker-entrypoint.d/40-biotron-sites.sh /docker-entrypoint.d/40-biotron-sites.sh
+COPY includes /etc/nginx/includes
+COPY default.conf routes.conf.template security-policy.template /etc/nginx/sites/
+COPY --chmod=0755 configure-sites.sh /docker-entrypoint.d/40-configure-sites.sh

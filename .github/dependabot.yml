@@ -54,12 +54,12 @@ updates:
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
 
-  # The one Prisma CLI that applies every app's migrations (infra/migrate).
+  # The one Prisma CLI that applies every app's migrations (infra/database/migration-runner).
   # Prisma 7 is a planned migration, not a bump (AGENTS.md), so majors stay
   # off.
   - package-ecosystem: npm
     directories:
-      - /infra/migrate
+      - /infra/database/migration-runner
     schedule:
       interval: weekly
       day: monday
@@ -93,8 +93,8 @@ updates:
     directories:
       - /apps/*/backend
       - /apps/*/frontend
-      - /infra/migrate
-      - /infra/nginx
+      - /infra/database/migration-runner
+      - /infra/proxy
     schedule:
       interval: weekly
       day: monday
@@ -108,7 +108,7 @@ updates:
         update-types: [version-update:semver-major]
 
   # The images that the compose files run as they are: Postgres, cloudflared
-  # (infra/edge), and Infisical's Postgres and Redis (infra/infisical), each
+  # (infra/proxy), and Infisical's Postgres and Redis (infra/infisical), each
   # pinned by version and digest (scripts/check-images); Dependabot moves
   # both. The app images are built locally, so Dependabot
   # leaves them alone. Infisical itself sits in ${INFISICAL_IMAGE:-...},
@@ -118,8 +118,9 @@ updates:
     directories:
       - /
       - /apps/*
-      - /infra
-      - /infra/*
+      - /infra/database
+      - /infra/proxy
+      - /infra/infisical
     schedule:
       interval: weekly
       day: monday

@@ -6,8 +6,8 @@
 name: biotron
 
 include:
-  - path: infra/docker-compose.yml
-    project_directory: infra
+  - path: infra/database/compose.yml
+    project_directory: infra/database
     env_file: /dev/null
   - path: apps/biotron/docker-compose.yml
     project_directory: apps/biotron

@@ -15,8 +15,8 @@ FROM node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3
 RUN apt-get update     && apt-get install -y --no-install-recommends openssl     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY infra/migrate/package.json infra/migrate/package-lock.json infra/migrate/
-RUN npm ci --prefix infra/migrate --no-audit --no-fund
+COPY infra/database/migration-runner/package.json infra/database/migration-runner/package-lock.json infra/database/migration-runner/
+RUN npm ci --prefix infra/database/migration-runner --no-audit --no-fund
 
 FROM node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
 
@@ -27,12 +27,12 @@ RUN apt-get update     && apt-get upgrade -y     && apt-get install -y --no-inst
 
 # The same layout as the repository, which the migrate script expects.
 WORKDIR /app
-COPY --from=install /app/infra/migrate/node_modules infra/migrate/node_modules
-COPY infra/migrate/package.json infra/migrate/migrate infra/migrate/
-COPY infra/migrate/grants infra/migrate/grants
+COPY --from=install /app/infra/database/migration-runner/node_modules infra/database/migration-runner/node_modules
+COPY infra/database/migration-runner/package.json infra/database/migration-runner/run.sh infra/database/migration-runner/
+COPY infra/database/migration-runner/grants infra/database/migration-runner/grants
 COPY apps apps
 
 # Applying migrations needs no root; the image's built-in node user does it.
 USER node
 
-ENTRYPOINT ["/app/infra/migrate/migrate"]
+ENTRYPOINT ["/app/infra/database/migration-runner/run.sh"]
