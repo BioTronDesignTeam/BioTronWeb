@@ -9,7 +9,7 @@
 
 # npm installs the Prisma CLI and its engines here; the runtime below gets
 # only the result.
-FROM node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS install
+FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS install
 
 # Prisma reads the OpenSSL version to pick its engines.
 RUN apt-get update     && apt-get install -y --no-install-recommends openssl     && rm -rf /var/lib/apt/lists/*
@@ -18,7 +18,7 @@ WORKDIR /app
 COPY infra/database/migration-runner/package.json infra/database/migration-runner/package-lock.json infra/database/migration-runner/
 RUN npm ci --prefix infra/database/migration-runner --no-audit --no-fund
 
-FROM node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
+FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 
 # The OS packages get their security fixes, and Prisma gets OpenSSL. Prisma
 # runs on node alone, so the runtime drops the npm, npx, and Corepack that the
