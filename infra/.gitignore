@@ -1,4 +1,5 @@
-# Keep accidental credential files out of Git; real environment files belong outside the checkout.
+# Keep credential files out of Git. Development may use the ignored root .env;
+# deployment environment files belong outside the checkout.
 .env
 .env.*
 secrets/

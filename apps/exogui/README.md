@@ -52,9 +52,10 @@ and the optional Grafana and PostHog variables listed in
 
 - `FRONTEND_URL` is the one CORS origin.
 
-`VITE_API_URL` is compiled into the frontend bundle; Compose passes it to
-`exogui-web` as a build argument. Set it explicitly for production; the fallback points to localhost.
-Session status and sign-in use that same app API.
+Before building for production, set `EXOGUI_VITE_API_URL=/api` in the selected
+environment file. Compose prioritizes this setting over `VITE_API_URL` and passes
+it to `exogui-web` as the `VITE_API_URL` build argument. The template defaults to
+localhost for development. Session status and sign-in use that same app API.
 
 ## Authorization
 
