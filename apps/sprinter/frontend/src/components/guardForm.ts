@@ -1,3 +1,4 @@
+import { isDiscordId } from './discordId';
 import type { GuardSubject } from '../types';
 
 export const SUBJECTS: GuardSubject[] = [
@@ -29,10 +30,6 @@ export function textToIds(text: string) {
     .filter(Boolean);
 }
 
-function allDigits(ids: string[]) {
-  return ids.every((id) => /^\d+$/.test(id));
-}
-
 export type GuardBody = { guild_id: string; role_ids: string[]; channel_ids: string[] };
 
 /**
@@ -48,14 +45,15 @@ export function readGuardForm(
   const trimmedGuildId = guildId.trim();
   const roles = textToIds(roleIds);
   const channels = textToIds(channelIds);
-  if (!/^\d+$/.test(trimmedGuildId)) return { error: 'Guild id must be a digit string.' };
+  if (!isDiscordId(trimmedGuildId)) return { error: 'Guild id must be 15 to 25 digits.' };
   // A guard with no role would let nobody in, which nobody means to save.
   if (roles.length === 0) {
     return { error: 'Add at least one role id. To turn this feature off, clear its guard.' };
   }
-  if (!allDigits(roles)) return { error: 'Role ids must be digit strings, separated by commas.' };
-  if (!allDigits(channels)) {
-    return { error: 'Channel ids must be digit strings, separated by commas.' };
+  if (!roles.every(isDiscordId))
+    return { error: 'Role ids must be 15 to 25 digits each, separated by commas.' };
+  if (!channels.every(isDiscordId)) {
+    return { error: 'Channel ids must be 15 to 25 digits each, separated by commas.' };
   }
   return { body: { guild_id: trimmedGuildId, role_ids: roles, channel_ids: channels } };
 }

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { isDiscordId } from './discordId';
 import type { Automation, AutomationKind, AutomationPayload, DeliverMode, Scope } from '../types';
 import {
   actionClass,
@@ -8,10 +9,6 @@ import {
   panelClass,
   primaryClass,
 } from './classes';
-
-function digits(value: string) {
-  return /^\d+$/.test(value.trim());
-}
 
 function scopeLabel(scopes: Scope[], scopeId: string) {
   return scopes.find((scope) => scope.id === scopeId)?.path ?? scopeId;
@@ -199,16 +196,16 @@ function AutomationForm({
       setError('Choose the team calendar.');
       return;
     }
-    if (!digits(channelId)) {
-      setError('Channel id must be a digit string.');
+    if (!isDiscordId(channelId.trim())) {
+      setError('Channel id must be 15 to 25 digits.');
       return;
     }
     if (kind === 'ANNOUNCE' && (postHour < 0 || postHour > 23)) {
       setError('Post hour must be between 0 and 23.');
       return;
     }
-    if (kind === 'NUDGE' && leadUserId.trim() && !digits(leadUserId)) {
-      setError('Lead user id must be a digit string.');
+    if (kind === 'NUDGE' && leadUserId.trim() && !isDiscordId(leadUserId.trim())) {
+      setError('Lead user id must be 15 to 25 digits.');
       return;
     }
 
@@ -220,7 +217,7 @@ function AutomationForm({
       // An empty string clears the lead on the API; null would leave it unchanged.
       lead_user_id: kind === 'NUDGE' ? leadUserId.trim() : '',
       lead_hours: leadHours,
-      lookback_hours: kind === 'NUDGE' ? lookbackHours : 0,
+      lookback_hours: lookbackHours,
       any_author: kind === 'NUDGE' ? anyAuthor : false,
       post_hour: kind === 'ANNOUNCE' ? postHour : null,
       deliver: kind === 'NUDGE' ? deliver : 'CHANNEL',
@@ -297,7 +294,8 @@ function AutomationForm({
           <input
             required
             type="number"
-            min={0}
+            min={1}
+            max={168}
             value={leadHours}
             onChange={(event) => setLeadHours(Number(event.target.value))}
             className={`mt-1 ${fieldClass}`}
@@ -332,7 +330,8 @@ function AutomationForm({
               <input
                 required
                 type="number"
-                min={0}
+                min={1}
+                max={168}
                 value={lookbackHours}
                 onChange={(event) => setLookbackHours(Number(event.target.value))}
                 className={`mt-1 ${fieldClass}`}
