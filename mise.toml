@@ -2,7 +2,7 @@
 # Inline Bash task bodies must stay LF on Windows checkouts (.gitattributes).
 # Use Bash on Linux/macOS, or WSL on Windows. Docker runs infrastructure only.
 [tools]
-node = "24.22.2"
+node = "24.22.3"
 go = "1.27.4"
 python = "3.14.10"
 "aqua:golangci/golangci-lint" = "2.15.0"
