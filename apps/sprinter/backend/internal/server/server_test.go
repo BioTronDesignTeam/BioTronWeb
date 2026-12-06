@@ -287,6 +287,50 @@ func TestCreateAutomationValidatesBody(t *testing.T) {
 	}
 }
 
+func TestPatchAutomationPostHour(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		wantHour   *int
+		wantStatus int
+	}{
+		{"omitted", `{"enabled":false}`, new(9), http.StatusOK},
+		{"cleared", `{"post_hour":null}`, nil, http.StatusOK},
+		{"midnight", `{"post_hour":0}`, new(0), http.StatusOK},
+		{"changed", `{"post_hour":15}`, new(15), http.StatusOK},
+		{"invalid", `{"post_hour":24}`, nil, http.StatusBadRequest},
+		{"not an integer", `{"post_hour":"9"}`, nil, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sprinterStore := &fakeStore{automation: store.Automation{
+				Kind: store.KindAnnounce, Name: "Meetings",
+				ScopeID:   "8f1a0c62-1f1e-4a1d-9c4f-5b2f0f4d1234",
+				ChannelID: "323456789012345678", Deliver: store.DeliverChannel,
+				LeadHours: 24, LookbackHours: 24, PostHour: new(9), Enabled: true,
+			}}
+			app := newTestApp(t, adminAuth(t), sprinterStore)
+			status, body := app.do(http.MethodPatch,
+				"/v1/admin/automations/8f1a0c62-1f1e-4a1d-9c4f-5b2f0f4d1234", tc.body, withCookie(xhr))
+			if status != tc.wantStatus {
+				t.Fatalf("status = %d, want %d (%s)", status, tc.wantStatus, body)
+			}
+			if status != http.StatusOK {
+				return
+			}
+			var saved store.Automation
+			if err := json.Unmarshal([]byte(body), &saved); err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantHour == nil {
+				if saved.PostHour != nil {
+					t.Fatalf("post_hour = %d, want null", *saved.PostHour)
+				}
+			} else if saved.PostHour == nil || *saved.PostHour != *tc.wantHour {
+				t.Fatalf("post_hour = %v, want %d", saved.PostHour, *tc.wantHour)
+			}
+		})
+	}
+}
+
 func TestHealthReportsDatabaseAndDiscord(t *testing.T) {
 	app := newTestApp(t, authAnswering(t, http.StatusUnauthorized), &fakeStore{})
 	status, body := app.do(http.MethodGet, "/health", "", nil)
