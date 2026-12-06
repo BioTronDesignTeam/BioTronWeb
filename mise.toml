@@ -15,7 +15,6 @@ python = "3.14.10"
 "github:trufflesecurity/trufflehog" = "3.100.0"
 "aqua:evilmartians/lefthook" = "2.2.2"
 "aqua:jqlang/jq" = "1.8.1"
-"github:Infisical/cli" = "0.45.15"
 
 [tasks.setup]
 description = "Install workspace dependencies and this checkout's Git hooks"
@@ -124,4 +123,4 @@ run = [
 
 [tasks.dev]
 description = "Start the local apps and infrastructure, keeping the public tunnel closed"
-run = "scripts/with-secrets stack scripts/launch all --build"
+run = "scripts/launch all --build"

@@ -5,9 +5,9 @@ commands, and the mise toolchain. This file holds the decisions that the code
 alone does not explain.
 
 Never write a real OAuth credential, API key, guest key, or database
-password into this file or any tracked file. Deployment secrets live in
-Infisical; bootstrap credentials stay in root-only files outside any checkout.
-Local and deployed application configuration both come from Infisical.
+password into this file or any tracked file. Deployment secrets live in a
+root-owned environment file outside the checkout. The root `.env.example`
+documents all settings; real local files belong under `../local/secrets/`.
 
 ## Where things are
 
@@ -39,10 +39,11 @@ repository. Do not add a `status` app, edge hostname, or redirect here.
   commit B first. Keep behavior and the tests that prove it in one commit.
 - Leave every commit buildable. Do not amend, squash, or reorder existing
   commits unless asked.
-- Use `scripts/with-secrets stack` for Compose, or an app scope for native
-  commands. It fetches Infisical settings into process variables; no application
-  dotenv files are read. `VITE_*` values enter the public browser bundle;
-  never put a secret there. See `infra/infisical/README.md`.
+- Use `scripts/launch` for Compose; it loads root `.env`, or the file selected
+  by `--env-file` / `BIOTRON_ENV_FILE`. Native commands use `scripts/with-env <app>`.
+  Only one selected file is loaded; app-local dotenv loaders stay disabled.
+  `VITE_*` values enter the public browser bundle; never put a secret there.
+  See `.env.example` for the complete settings catalogue.
 - Prisma owns every Postgres schema and migration. Go code queries with `pgx`.
   Do not use a Prisma client from Go.
 - Frontend code passes `npm run typecheck`, `npm run lint`,
@@ -236,7 +237,7 @@ lives in `packages/style/src/auth/strings.ts`.
   No host is modified by a code merge. Runtime secrets belong outside Git.
 - Each app connects using its own database role. Only migrations use the owner;
   see `infra/README.md`. Frontend public URLs are explicit build-time
-  Infisical settings.
+  environment settings.
 
 ## Calendar
 

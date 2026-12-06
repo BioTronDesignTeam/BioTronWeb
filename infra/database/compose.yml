@@ -1,8 +1,7 @@
 # Postgres for one instance. The root docker-compose.yml includes this
 # file, so an instance's data services and apps form one Compose project:
 # `biotron` locally, `biotron-<instance>` from `./scripts/launch --instance <instance>`.
-# The edge Nginx and tunnel live in ../proxy/compose.yml and the secrets
-# manager in ../infisical/compose.yml, each with its own lifecycle.
+# The edge Nginx and tunnel live in ../proxy/compose.yml with their own lifecycle.
 # BIOTRON_NETWORK and BIOTRON_INSTANCE keep two instances on one host apart;
 # ./scripts/launch sets both and creates the external network.
 name: biotron-infrastructure
@@ -42,7 +41,7 @@ services:
 
   # Brings the roles of postgres/init up to date on every start of an
   # instance, before any migration runs, so an existing cluster gets new roles
-  # and a password changed in Infisical reaches the database at the next
+  # and a password changed in the environment file reaches the database at the next
   # deploy. It runs the init scripts over the network as the owner.
   postgres-roles:
     # The postgres service's own image; scripts/check-images keeps them one.

@@ -37,19 +37,19 @@ alias `biotron-web`.
 | `frontend/src/styles/` | `tokens.css`, `globals.css`, `ui.css`. |
 | `frontend/public/models/` | Where GLB models go. Its README explains the swap. |
 | `docker-compose.yml` | `biotron-web` on the `biotron` network. |
-| [Infisical settings](../../infra/infisical/README.md) | Configuration keys and secret injection. |
+| [Environment settings](../../.env.example) | Configuration keys and secret injection. |
 
 ## Run
 
 Start the site from the monorepo root:
 
 ```bash
-scripts/with-secrets stack scripts/launch infra
-scripts/with-secrets stack scripts/launch web --build --no-exogui --no-sprinter
+scripts/launch infra
+scripts/launch web --build --no-exogui --no-sprinter
 ```
 
-`./scripts/launch web --build` starts every app instead. `scripts/with-secrets stack` injects the selected Infisical environment.
-No application dotenv files are loaded.
+`./scripts/launch web --build` starts every app instead. Launch reads the root `.env` or the selected `--env-file`.
+App-local dotenv files are ignored.
 
 The site is at http://localhost:5173, bound to `127.0.0.1`. The image builds
 from the repository root so that it can see `packages/style`. The calendar
@@ -61,8 +61,8 @@ Run `mise install` and `mise run setup` at the repository root, then
 `npm run build -w packages/style`. For frontend development:
 
 ```bash
-scripts/with-secrets biotron npm run dev -w apps/biotron/frontend      # http://localhost:5173
-scripts/with-secrets biotron npm run build -w apps/biotron/frontend    # tsc, then vite build
+scripts/with-env biotron npm run dev -w apps/biotron/frontend      # http://localhost:5173
+scripts/with-env biotron npm run build -w apps/biotron/frontend    # tsc, then vite build
 npm run lint                           # Oxlint, from the root
 ```
 
@@ -78,8 +78,8 @@ transform on both makes the first scrolled pixel jump.
 
 ## Environment
 
-Infisical stores `BIOTRON_*` settings. Compose consumes those names directly;
-`scripts/with-secrets biotron` maps them to native `VITE_*` names for Vite.
+The root environment file stores `BIOTRON_*` settings. Compose consumes those names directly;
+`scripts/with-env biotron` maps them to native `VITE_*` names for Vite.
 Dotenv loading is disabled, including in the SEO build plugin.
 
 - `WEB_PORT` is the host port of `biotron-web`. Default `5173`.

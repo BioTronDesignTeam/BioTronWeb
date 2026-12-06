@@ -13,7 +13,7 @@
 #
 # The migrate image runs it with the app's name, as each app's *-migrate
 # service does. For native development, run `mise run install`, then use
-# scripts/with-secrets sprinter infra/database/migration-runner/run.sh from the repository root.
+# scripts/with-env sprinter infra/database/migration-runner/run.sh from the repository root.
 # Supply SPRINTER_MIGRATE_DATABASE_URL for owner access separately from the app.
 set -eu
 
@@ -30,7 +30,7 @@ schema=$root/apps/$app/prisma/schema.prisma
 [ -f "$schema" ] || { echo "migrate: apps/$app has no prisma/schema.prisma" >&2; exit 2; }
 # Refuse missing injected configuration before Prisma can discover dotenv files.
 DATABASE_URL=${MIGRATE_DATABASE_URL:-${DATABASE_URL:-}}
-: "${DATABASE_URL:?inject the migration owner URL through Infisical}"
+: "${DATABASE_URL:?inject the migration owner URL through scripts/with-env}"
 export DATABASE_URL
 if [ $# -gt 0 ]; then exec "$prisma" migrate "$@" --schema "$schema"; fi
 

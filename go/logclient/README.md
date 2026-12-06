@@ -101,7 +101,7 @@ httplog.SetError(r, err)
 
 Each Go service that calls `NewFromEnv` must pass these through, beside its
 `LOG_LEVEL` entry, all optional. `<APP>` is the service's prefix, such as
-`AUTH`, so a value set for one app in Infisical wins over the shared one (see
+`EXOGUI`, so a value set for one app in the environment file wins over the shared one (see
 `infra/README.md`):
 
 ```yaml
@@ -119,7 +119,7 @@ Each Go service that calls `NewFromEnv` must pass these through, beside its
 | `apps/sprinter/docker-compose.yml` | `sprinter-bot` |
 
 `apps/biotron` has no Go service. Add the same names,
-to the Infisical configuration catalogue in `infra/infisical/README.md`.
+to the root `.env.example` configuration catalogue.
 
 ## Tests
 

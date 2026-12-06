@@ -29,6 +29,7 @@ Dockerfile.* text eol=lf
 # CR ends up in the interpreter name (`env: can't execute 'bash\r'`).
 *.sh text eol=lf
 scripts/* text eol=lf
+/.env.example text eol=lf
 infra/tests/* text eol=lf
 
 # Nginx configuration and templates are copied into the edge and frontend

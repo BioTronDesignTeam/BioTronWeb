@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Native development only; deployment uses Compose's --env-file directly.
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+exec node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { parseEnv } from "node:util";
+import { spawnSync } from "node:child_process";
+
+const [root, scope, command, ...args] = process.argv.slice(1);
+if (!["biotron", "exogui", "sprinter"].includes(scope) || !command) {
+  console.error("usage: scripts/with-env <biotron|exogui|sprinter> <command> [args...]");
+  process.exit(2);
+}
+const file = resolve(root, process.env.BIOTRON_ENV_FILE || ".env");
+let settings;
+try {
+  settings = parseEnv(readFileSync(file, "utf8"));
+} catch {
+  console.error("with-env: cannot read environment file; copy .env.example to .env or set BIOTRON_ENV_FILE");
+  process.exit(1);
+}
+const prefix = scope.toUpperCase() + "_";
+const env = { ...process.env };
+for (const key of Object.keys(env)) {
+  if (/^(BIOTRON|EXOGUI|SPRINTER)_/.test(key) && !key.startsWith(prefix)) delete env[key];
+}
+// Match Compose: exported variables override file values. Never pass another
+// apps settings from the file or inherited environment to the child.
+for (const [key, value] of Object.entries({ ...settings, ...process.env })) {
+  if (!key.startsWith(prefix) || key === "BIOTRON_ENV_FILE") continue;
+  env[key] = value;
+  env[key.slice(prefix.length)] = value;
+}
+// Leave app-local dotenv loading disabled in Vite; this is the sole loader.
+const result = spawnSync(command, args, { env, stdio: "inherit" });
+if (result.error) console.error("with-env: could not start command");
+if (result.signal) process.kill(process.pid, result.signal);
+process.exit(result.status ?? 1);
+' "$root" "$@"

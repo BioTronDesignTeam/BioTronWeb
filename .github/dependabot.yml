@@ -108,19 +108,16 @@ updates:
         update-types: [version-update:semver-major]
 
   # The images that the compose files run as they are: Postgres, cloudflared
-  # (infra/proxy), and Infisical's Postgres and Redis (infra/infisical), each
+  # (infra/proxy), each
   # pinned by version and digest (scripts/check-images); Dependabot moves
   # both. The app images are built locally, so Dependabot
-  # leaves them alone. Infisical itself sits in ${INFISICAL_IMAGE:-...},
-  # which Dependabot does not read: it moves deliberately, after a backup
-  # (infra/infisical/README.md).
+  # leaves them alone.
   - package-ecosystem: docker-compose
     directories:
       - /
       - /apps/*
       - /infra/database
       - /infra/proxy
-      - /infra/infisical
     schedule:
       interval: weekly
       day: monday

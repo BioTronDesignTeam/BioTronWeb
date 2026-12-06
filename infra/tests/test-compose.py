@@ -32,8 +32,8 @@ class RuntimeConfigTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        paths = ['scripts/launch', 'scripts/with-secrets', 'docker-compose.yml', 'infra/database/compose.yml',
-                 'infra/proxy/compose.yml', 'infra/infisical/compose.yml',
+        paths = ['scripts/launch', '.env.example', 'docker-compose.yml', 'infra/database/compose.yml',
+                 'infra/proxy/compose.yml',
                  'infra/no-host-ports.yml']
         paths += [f'apps/{app}/docker-compose.yml' for app in APPS]
         for path in paths:
@@ -135,15 +135,19 @@ class RuntimeConfigTests(unittest.TestCase):
         self.assertIn('biotron-web', result.stdout)
         self.assertNotIn('sprinter-bot', result.stdout)
 
-    def test_dotenv_files_and_legacy_file_selectors_are_ignored(self):
-        for path in ('.env', 'infra/.env', 'apps/sprinter/.env'):
+    def test_only_root_file_is_loaded_and_exported_values_win(self):
+        for path in ('infra/.env', 'apps/sprinter/.env'):
             (self.root / path).write_text('DATABASE_URL=fixture-local\nSPRINTER_DATABASE_URL=fixture-local\n')
+        (self.root / '.env').write_text('SPRINTER_DATABASE_URL=fixture-root\n')
         self.env.pop('COMPOSE_DISABLE_ENV_FILE')
         self.env['SPRINTER_ENV_FILE'] = str(self.root / 'apps/sprinter/.env')
         args = [f'--no-{app}' for app in APPS if app != 'sprinter']
-        self.run_command('./scripts/launch', 'web', '--dry-run', *args,
-                         success=False)
+        self.run_command('./scripts/launch', 'web', '--dry-run', *args)
+        services = self.config('--env-file', str(self.root / '.env'))['services']
+        self.assertEqual(services['sprinter-bot']['environment']['DATABASE_URL'], 'fixture-root')
         self.env['SPRINTER_DATABASE_URL'] = 'fixture-injected'
+        services = self.config('--env-file', str(self.root / '.env'))['services']
+        self.assertEqual(services['sprinter-bot']['environment']['DATABASE_URL'], 'fixture-injected')
         result = self.run_command('./scripts/launch', 'web', '--dry-run', *args)
         self.assertNotIn('fixture-', result.stdout)
 
@@ -315,28 +319,35 @@ class RuntimeConfigTests(unittest.TestCase):
         services = self.config()['services']
         self.assertEqual(services['sprinter-migrate']['environment']['DATABASE_URL'], 'fixture-app')
 
-    def test_infisical_is_independent_and_loopback_only(self):
-        self.env.update(ENCRYPTION_KEY='fixture-key', AUTH_SECRET='fixture-auth',
-                        INFISICAL_DB_PASSWORD='fixture-db')
-        config = self.config('-f', 'infra/infisical/compose.yml',
-                             '--env-file', '/dev/null')
-        self.assertEqual(config['name'], 'biotron-secrets')
-        self.assertNotIn('biotron', config['networks'])
-        self.assertEqual(config['services']['infisical']['ports'][0]['host_ip'],
-                         '127.0.0.1')
-        self.assertNotIn('ports', config['services']['db'])
-        self.assertNotIn('ports', config['services']['redis'])
-        self.assertEqual(config['volumes']['postgres-data']['name'],
-                         'biotron-secrets_postgres-data')
-        self.assertNotIn('infisical', self.config()['services'])
-        (self.root / 'bootstrap.env').write_text(
-            'ENCRYPTION_KEY=fixture-key\nAUTH_SECRET=fixture-auth\n'
-            'INFISICAL_DB_PASSWORD=fixture-db\n')
-        self.env['INFISICAL_BOOTSTRAP_FILE'] = str(self.root / 'bootstrap.env')
-        result = self.run_command('./scripts/launch', 'secrets', '--dry-run')
-        self.assertIn('infra/infisical/compose.yml', result.stdout)
-        self.run_command('./scripts/launch', 'stop', 'secrets', '--dry-run')
+    def test_external_file_supplies_pull_and_edge_configuration(self):
+        file = self.root / 'external.env'
+        file.write_text('POSTGRES_PASSWORD=fixture-owner\n'
+                        'SPRINTER_DB_PASSWORD=fixture-app\n'
+                        'SPRINTER_DATABASE_URL=fixture-url\n'
+                        'IMAGE_REGISTRY=example.test/biotron-\nIMAGE_TAG=fixture-build\n'
+                        "EDGE_SITES='staging=staging.example.test:noindex'\n")
+        self.env['BIOTRON_ENV_FILE'] = str(file)
+        result = self.run_command('./scripts/launch', 'all', '--pull', '--dry-run')
+        self.assertIn('--no-build', result.stdout)
+        self.assertNotIn('fixture-', result.stdout)
+        result = self.run_command('./scripts/launch', 'edge', '--no-tunnel', '--dry-run')
+        self.assertIn('biotron-staging', result.stdout)
+        self.run_command('./scripts/launch', 'status', '--env-file', 'missing.env',
+                         '--dry-run', success=False)
+        self.run_command('./scripts/launch', 'web', '--env-file', str(file), '--dry-run')
 
+    def test_template_covers_primary_compose_settings(self):
+        template = (ROOT / '.env.example').read_text()
+        keys = set(re.findall(r'^([A-Z][A-Z0-9_]*)=', template, re.MULTILINE))
+        automatic = {'BIOTRON_NETWORK', 'BIOTRON_INSTANCE'}
+        for path in ['infra/database/compose.yml', 'infra/proxy/compose.yml',
+                     *(f'apps/{app}/docker-compose.yml' for app in APPS)]:
+            for line in (ROOT / path).read_text().splitlines():
+                if line.lstrip().startswith('#'):
+                    continue
+                match = re.search(r'(?<!\$)\$\{([A-Z][A-Z0-9_]*)', line)
+                if match:
+                    self.assertIn(match[1], keys | automatic, (path, match[1]))
 
 if __name__ == '__main__':
     unittest.main()
