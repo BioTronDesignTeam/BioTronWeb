@@ -34,7 +34,7 @@ installs these Linux prerequisites and a checksum-verified mise binary.
 
 | Tool | Version |
 | --- | --- |
-| Node | 24.22.2 |
+| Node | 24.22.3 |
 | Go | 1.27.4 |
 | Prisma | 6.19.3 |
 
