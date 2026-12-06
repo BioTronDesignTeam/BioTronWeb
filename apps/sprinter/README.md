@@ -51,19 +51,19 @@ event that is coming up or was cancelled.
 | `frontend/` | Vite and React admin page, served by Nginx. |
 | `prisma/` | Schema and migrations. The Go service runs its own queries. |
 | `docker-compose.yml` | `sprinter-migrate`, `sprinter-bot`, `sprinter-web` on the `biotron` network. |
-| [Infisical settings](../../infra/infisical/README.md) | Configuration keys and secret injection. |
+| [Environment settings](../../.env.example) | Configuration keys and secret injection. |
 
 ## Run
 
 Start Postgres once, from the monorepo root, then Sprinter alone:
 
 ```bash
-scripts/with-secrets stack scripts/launch infra
-scripts/with-secrets stack scripts/launch web --build --no-biotron --no-exogui
+scripts/launch infra
+scripts/launch web --build --no-biotron --no-exogui
 ```
 
-`./scripts/launch web --build` starts every app instead. `scripts/with-secrets stack` injects the selected Infisical environment.
-No application dotenv files are loaded.
+`./scripts/launch web --build` starts every app instead. Launch reads the root `.env` or the selected `--env-file`.
+App-local dotenv files are ignored.
 
 The UI is at http://localhost:5175 and the API at http://localhost:8082.
 Dev, built preview, and Compose share frontend port 5175; run one mode at a
@@ -210,10 +210,12 @@ id is a string of digits. A guard must name at least one role.
 `VITE_API_URL` points at this app's API (localhost:8082, or `/api` in deployment).
 Google Calendar uses `GOOGLE_CALENDAR_ID` and `GOOGLE_CALENDAR_API_KEY`.
 
-Discord is off by default. Set `SPRINTER_DISCORD_ENABLED=true`, `DISCORD_TOKEN`
-and `DISCORD_GUILD_ID` to enable it. Existing `GEMINI_API_KEY`, `GEMINI_MODEL`,
-`THREAD_MAX_TURNS`, `AGENT_TIMEOUT`, `POLL_INTERVAL`, `CORS_ORIGINS` and optional
-Grafana/PostHog logging settings retain their existing behavior. See [Infisical settings](../../infra/infisical/README.md).
+Discord is off by default. Set `SPRINTER_DISCORD_ENABLED=true`,
+`SPRINTER_DISCORD_TOKEN` and `SPRINTER_DISCORD_GUILD_ID` in the selected file to
+enable it. Compose and `scripts/with-env sprinter` map the prefixed credentials
+to the backend's `DISCORD_TOKEN` and `DISCORD_GUILD_ID`. Use the same `SPRINTER_`
+prefix for other backend settings in the file, including Gemini, polling,
+CORS and app-specific telemetry. See [Environment settings](../../.env.example).
 
 ## Events
 

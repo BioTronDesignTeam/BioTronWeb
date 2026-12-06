@@ -60,7 +60,7 @@ services:
       - no-new-privileges:true
 
 # A fixed subnet, so Nginx can trust Cf-Connecting-Ip from it alone. Set
-# EDGE_SUBNET in Infisical if this one is taken on the host.
+# EDGE_SUBNET in the environment file if this one is taken on the host.
 networks:
   edge:
     ipam:

@@ -1,8 +1,8 @@
 # One instance of the platform: its Postgres, then the three apps.
 # Locally the project is `biotron`; `./scripts/launch --instance staging` runs the same
 # files as `biotron-staging`, with its own network, volumes, and settings.
-# Infisical injects prefixed process variables; no env files are read.
-# The edge and Infisical have independent lifecycles and are not included here.
+# launch selects one root/external environment file; includes never load their own.
+# The edge has an independent lifecycle and is not included here.
 name: biotron
 
 include:

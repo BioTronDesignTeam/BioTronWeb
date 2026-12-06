@@ -12,12 +12,14 @@ Targets
   web       The apps: biotron, exogui, sprinter
   all       infra, then web
   edge      The edge Nginx and the Cloudflare tunnel (not part of all)
-  secrets   Independent Infisical stack (not part of all)
   stop      Stop containers and keep their data:
-            ./scripts/launch stop [infra|web|all|edge|secrets]
+            ./scripts/launch stop [infra|web|all|edge]
   status    Show every BioTron container
 
 Options
+  --env-file <path>
+                 Read this one configuration file (default: root .env, or
+                 BIOTRON_ENV_FILE). Relative paths use the repository root.
   --instance <name>
                  Run infra and web as the named instance, such as staging or
                  prod: Compose project biotron-<name>, network biotron-<name>,
@@ -33,16 +35,16 @@ Options
   --help         Show this help.
 
 Examples
-  scripts/with-secrets stack scripts/launch infra
-  scripts/with-secrets stack scripts/launch web --no-sprinter --build
-  scripts/with-secrets stack scripts/launch all --build
-  scripts/with-secrets stack scripts/launch all --instance staging
-  scripts/with-secrets stack scripts/launch edge --no-tunnel --build
+  ./scripts/launch infra
+  ./scripts/launch web --no-sprinter --build
+  ./scripts/launch all --build
+  ./scripts/launch all --instance staging --env-file /etc/biotron/staging.env
+  ./scripts/launch edge --no-tunnel --build
   ./scripts/launch stop web
 
-A laptop needs only infra and web; never start the tunnel there. Run through
-scripts/with-secrets stack to inject Infisical settings. No app or edge env
-files are loaded. Only the independent Infisical store needs bootstrap keys.
+A laptop needs only infra and web; never start the tunnel there. Configure
+one root .env file or select an external file with --env-file. Exported shell
+variables override it. App-local and edge-local env files are never loaded.
 Migrations need no step of their own. Each app's *-migrate container applies
 what is pending and exits before that app's API starts.
 USAGE
@@ -56,6 +58,8 @@ apps='biotron exogui sprinter'
 # before any migration; see infra/database.
 infra_services='postgres postgres-roles'
 target='' build=false pull=false tunnel=true dry_run=false excluded='' stop_target='all' instance=''
+env_file=${BIOTRON_ENV_FILE:-$root/.env}
+env_explicit=${BIOTRON_ENV_FILE:+true}
 
 die() { echo "launch: $*" >&2; exit 1; }
 is_app() { case " $apps " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
@@ -68,6 +72,10 @@ while [[ $# -gt 0 ]]; do
     --pull) pull=true ;;
     --no-tunnel) tunnel=false ;;
     --dry-run) dry_run=true ;;
+    --env-file)
+      [[ $# -gt 1 && -n $2 ]] || die '--env-file needs a path'
+      env_file=$2; env_explicit=true; shift ;;
+    --env-file=*) env_file=${1#--env-file=}; env_explicit=true ;;
     --instance)
       [[ $# -gt 1 ]] || die '--instance needs a name, such as staging'
       instance=$2; shift ;;
@@ -77,7 +85,7 @@ while [[ $# -gt 0 ]]; do
       is_app "$app" || die "unknown app '$app' in $1. Apps: $apps"
       excluded="$excluded $app" ;;
     -*) die "unknown option $1. Try ./scripts/launch --help" ;;
-    infra|web|all|edge|status|secrets)
+    infra|web|all|edge|status)
       if [[ -z $target ]]; then
         target=$1
       elif [[ $target == stop ]]; then
@@ -92,20 +100,19 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-[[ -n $target ]] || die 'name a target: infra, web, all, edge, secrets, stop, or status'
+[[ -n $target ]] || die 'name a target: infra, web, all, edge, stop, or status'
 [[ $stop_target != status ]] || die "'status' cannot be stopped"
 if [[ -n $excluded && $target != web && $target != all ]]; then die '--no-<app> only applies to web and all'; fi
 if ! $tunnel && [[ $target != edge ]]; then die '--no-tunnel only applies to edge'; fi
 if $pull; then
   $build && die '--pull and --build exclude each other'
-  [[ -n ${IMAGE_REGISTRY:-} && -n ${IMAGE_TAG:-} ]] || die '--pull needs IMAGE_REGISTRY and IMAGE_TAG, such as ghcr.io/biotrondesignteam/ and a commit'
 fi
 if [[ -n $instance ]]; then
   # The name becomes part of project, network, volume, and alias names.
   [[ $instance =~ ^[a-z][a-z0-9]{0,15}$ ]] || die "instance names are a lowercase letter, then up to 15 lowercase letters or digits: got '$instance'"
   case $instance in local|edge|secrets|infrastructure) die "'$instance' is a reserved name" ;; esac
   case "$target:$stop_target" in
-    edge:*|secrets:*|stop:edge|stop:secrets) die '--instance applies to infra, web, and all; the edge and Infisical are shared' ;;
+    edge:*|stop:edge) die '--instance applies to infra, web, and all; the edge is shared' ;;
   esac
 fi
 
@@ -117,8 +124,14 @@ run() {
   $dry_run || "$@"
 }
 
-# Configuration comes from Infisical-injected process variables only.
+# Explicitly select one file, including for every included Compose definition.
+# Missing default .env still permits stop/status and process-only CI fixtures.
 export COMPOSE_DISABLE_ENV_FILE=true
+if [[ ! -f $env_file ]]; then
+  [[ $env_explicit != true ]] || die 'the selected environment file does not exist'
+  env_file=/dev/null
+fi
+env_args=(--env-file "$env_file")
 
 # One instance is one Compose project holding its data services and apps.
 # The instance name keeps everything two instances on one host could share
@@ -150,11 +163,11 @@ instance_index() {
 instance_prefix() { echo "10.213.$(instance_index "$1")"; }
 export BIOTRON_EDGE_ADDRESS
 BIOTRON_EDGE_ADDRESS=$(instance_prefix "${instance:-local}").2
-stack_compose() { run docker compose -p "$project" "${stack_files[@]}" "$@"; }
-stack_config() { docker compose -p "$project" "${stack_files[@]}" config "$@"; }
+stack_compose() { run docker compose -p "$project" "${env_args[@]}" "${stack_files[@]}" "$@"; }
+stack_config() { docker compose -p "$project" "${env_args[@]}" "${stack_files[@]}" config "$@"; }
 
 edge_files=(-f infra/proxy/compose.yml)
-edge_compose() { run docker compose "${edge_files[@]}" --env-file /dev/null "$@"; }
+edge_compose() { run docker compose "${edge_files[@]}" "${env_args[@]}" "$@"; }
 
 # An instance's network. The unnamed laptop instance is `local` to the edge.
 instance_network() { if [[ $1 == local ]]; then echo biotron; else echo "biotron-$1"; fi; }
@@ -165,8 +178,8 @@ instance_network() { if [[ $1 == local ]]; then echo biotron; else echo "biotron
 edge_override() {
   command -v jq >/dev/null 2>&1 || die 'jq is required to read EDGE_SITES'
   local sites entry name net
-  sites=$(docker compose "${edge_files[@]}" --env-file /dev/null config --format json |
-    jq -r '.services.nginx.environment.EDGE_SITES // ""') || die 'cannot read injected EDGE_SITES'
+  sites=$(docker compose "${edge_files[@]}" "${env_args[@]}" config --format json |
+    jq -r '.services.nginx.environment.EDGE_SITES // ""') || die 'cannot read EDGE_SITES'
   printf 'services:\n  nginx:\n    networks:\n'
   for entry in $sites; do
     name=${entry%%=*}
@@ -179,9 +192,6 @@ edge_override() {
     net=$(instance_network "$name")
     printf '  instance-%s:\n    external: true\n    name: %s\n' "$name" "$net"
   done
-}
-secrets_compose() {
-  run docker compose -f infra/infisical/compose.yml --env-file "${INFISICAL_BOOTSTRAP_FILE:-/etc/biotron/infisical.env}" "$@"
 }
 
 # The networks are external to every compose file, so infra, the apps, and the
@@ -254,6 +264,13 @@ bring_up() {
   local args=(up -d)
   $build && args+=(--build)
   if $pull; then
+    # Read selectors through Compose too, so --pull works with a file alone.
+    local config_file=docker-compose.yml
+    [[ $target != edge ]] || config_file=infra/proxy/compose.yml
+    docker compose -f "$config_file" "${env_args[@]}" config --environment |
+      grep -E '^IMAGE_REGISTRY=.+$' >/dev/null || die '--pull needs IMAGE_REGISTRY'
+    docker compose -f "$config_file" "${env_args[@]}" config --environment |
+      grep -E '^IMAGE_TAG=.+$' >/dev/null || die '--pull needs IMAGE_TAG'
     "$compose" pull "$@"
     args+=(--no-build)
     # A full deploy also drops containers of services that no longer exist.
@@ -306,9 +323,6 @@ stop_web() {
 stop_infra() { stack_compose stop $infra_services; }
 
 case "$target" in
-  secrets)
-    $build && die 'Infisical uses prebuilt images; --build does not apply'
-    secrets_compose up -d ;;
   infra) start_infra ;;
   web) start_web ;;
   all) start_infra; start_web ;;
@@ -317,7 +331,6 @@ case "$target" in
   stop)
     # Apps first, so nothing is left talking to a database that has gone.
     case "$stop_target" in
-      secrets) secrets_compose stop ;;
       edge) edge_compose stop ;;
       web) stop_web ;;
       infra) stop_infra ;;

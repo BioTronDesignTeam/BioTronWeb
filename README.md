@@ -10,7 +10,7 @@ Three applications share one repository and a component library.
 | `packages/style` | Shared UI, theme, and session components | 5176 (development only) |
 | `go/authclient` | GitHub login and authorization inside each gated backend | |
 | `go/logclient` | Optional Grafana/PostHog logging | |
-| `infra` | Postgres, migrations, edge and Infisical | |
+| `infra` | Postgres, migrations and edge | |
 
 Auth and Calendar are retired. Google Calendar owns events. GitHub organization
 membership owns permissions: active members can view ExoGUI; owners can also
@@ -57,18 +57,48 @@ Fix a finding, then stage the corrected file. `mise run hooks:check` applies
 those hooks to the whole tree, as CI does. The full `mise run check` replaces
 the former precheck script. To skip hooks once, use `LEFTHOOK=0 git commit`.
 
-Application configuration comes from Infisical in every environment. Run
-`mise install`, authenticate the CLI, and set the non-secret server/project/environment
-selectors described in [the Infisical guide](infra/infisical/README.md). There are
-no dotenv templates or app env-file loaders. `mise run dev` injects the selected
-environment and starts the stack. Keep local artifacts under project-level
-`../local/`, outside all worktrees.
+The root [`.env.example`](.env.example) lists all application, database, edge,
+and image settings. Copy it to `.env` and fill the required credentials, or keep
+the real file outside the checkout under `../local/secrets/` and select it with
+`BIOTRON_ENV_FILE` or `scripts/launch --env-file <path>`. Keep local artifacts
+under project-level `../local/`, outside all worktrees. Only the root template
+belongs in Git; never commit a filled file.
+
+`mise run dev` starts the stack using that file. Compose explicitly passes each
+service only the settings it needs. Native commands use
+`scripts/with-env <biotron|exogui|sprinter> <command> [args...]`, which reads the
+same file as data and maps only that app's prefixed settings to native names.
+For an external file, export `BIOTRON_ENV_FILE=/absolute/path/to/stack.env`
+before both launch and native commands. A launch `--env-file` flag applies only
+to that invocation; it does not change later native commands.
+Native commands need Node from `mise install`; deployment needs Docker Compose,
+Bash and jq, without Node or a secrets service. Exported variables override file
+values. Native commands also honor explicitly exported unprefixed names, such
+as `FRONTEND_URL`, ahead of file aliases. Shared telemetry uses nonempty app
+settings first, then shared fallbacks in both workflows. Use literal values
+without variable expansion; use single quotes for values containing `$` or `#`.
+Other app/edge-local dotenv files stay disabled.
+
+For native Sprinter development, set `SPRINTER_NATIVE_DATABASE_URL` and
+`SPRINTER_NATIVE_MIGRATE_DATABASE_URL` to URLs addressing `localhost` and
+`POSTGRES_PORT`. Keep the regular `SPRINTER_DATABASE_URL` and
+`SPRINTER_MIGRATE_DATABASE_URL` at `postgres:5432` for containers. Native overrides
+are optional for a database address reachable from both workflows. Migration
+URLs must use the database owner, and app URLs its restricted login.
+
+On a deployment host, keep the file outside the checkout, for example
+`/etc/biotron/stack.env`, owned by root with mode `0600`, with a separate encrypted
+backup. Set `IMAGE_REGISTRY` and `IMAGE_TAG`, then use
+`sudo scripts/launch all --env-file /etc/biotron/stack.env --instance prod --pull`.
+Updating runtime settings requires recreating containers. Public `VITE_*` settings
+are baked into images: changing them requires rebuilding those images before
+pulling, never putting secrets in browser configuration.
 
 ```bash
-scripts/with-secrets stack scripts/launch infra                 # Postgres and the Sprinter role
-scripts/with-secrets stack scripts/launch web --build           # the three apps
-scripts/with-secrets stack scripts/launch web --no-sprinter     # omit an app
-scripts/with-secrets stack scripts/launch edge --no-tunnel      # local edge; never open a public tunnel locally
+scripts/launch infra                 # Postgres and the Sprinter role
+scripts/launch web --build           # the three apps
+scripts/launch web --no-sprinter     # omit an app
+scripts/launch edge --no-tunnel      # local edge; never open a public tunnel locally
 ./scripts/launch stop                 # keep all data
 ```
 
@@ -99,7 +129,7 @@ runs the same mise tasks as local development, plus CodeQL. It neither publishes
 images/packages nor deploys on main pushes or version tags. Build and run images
 locally through `scripts/launch`; no release automation remains in this repository.
 
-The Compose stack, edge, migrations, and Infisical configuration remain under
+The Compose stack, edge, and migrations remain under
 `infra/`. GitHub credentials and calendar configuration are external setup;
 secrets stay outside Git. Updating code never drops database schemas or volumes.
 See [infrastructure](infra/README.md) for the remaining runtime setup.
