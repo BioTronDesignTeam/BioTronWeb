@@ -22,16 +22,31 @@ try {
   process.exit(1);
 }
 const prefix = scope.toUpperCase() + "_";
+const shared = new Set(["GRAFANA_OTLP_ENDPOINT", "GRAFANA_OTLP_USER", "GRAFANA_OTLP_TOKEN",
+  "POSTHOG_HOST", "POSTHOG_API_KEY", "BIOTRON_ENV", "LOG_LEVEL"]);
+const values = { ...settings, ...process.env };
 const env = { ...process.env };
 for (const key of Object.keys(env)) {
-  if (/^(BIOTRON|EXOGUI|SPRINTER)_/.test(key) && !key.startsWith(prefix)) delete env[key];
+  if (/^(BIOTRON|EXOGUI|SPRINTER)_/.test(key) && !key.startsWith(prefix) && !shared.has(key)) delete env[key];
 }
-// Match Compose: exported variables override file values. Never pass another
-// apps settings from the file or inherited environment to the child.
-for (const [key, value] of Object.entries({ ...settings, ...process.env })) {
-  if (!key.startsWith(prefix) || key === "BIOTRON_ENV_FILE") continue;
+// Shared telemetry is an explicit allow-list; never import unrelated file keys.
+if (scope !== "biotron") {
+  for (const name of shared) env[name] = values[name] ?? "";
+}
+for (const [key, value] of Object.entries(values)) {
+  if (!key.startsWith(prefix) || key === "BIOTRON_ENV_FILE" || shared.has(key)) continue;
+  const native = key.slice(prefix.length);
+  if (native.startsWith("NATIVE_")) continue;
   env[key] = value;
-  env[key.slice(prefix.length)] = value;
+  // Telemetry matches Compose: a nonempty app value wins over a shared value.
+  // Other native exports are explicit command overrides, including empty ones.
+  env[native] = shared.has(native) ? value || env[native] || "" : process.env[native] ?? value;
+}
+if (scope === "sprinter") {
+  for (const name of ["DATABASE_URL", "MIGRATE_DATABASE_URL"]) {
+    env[name] = process.env[name] ?? (values[prefix + "NATIVE_" + name] || env[name]);
+    if (env[name] === undefined) delete env[name];
+  }
 }
 // Leave app-local dotenv loading disabled in Vite; this is the sole loader.
 const result = spawnSync(command, args, { env, stdio: "inherit" });

@@ -40,6 +40,11 @@ under `proxy/`; `configure-sites.sh` is installed as a numbered Nginx entrypoint
 Only Sprinter uses the application database. Its API role can change data in
 its own schema; migration commands use a separate owner URL. Create a migration
 with `scripts/with-env sprinter infra/database/migration-runner/run.sh sprinter dev --name <name>`.
+For an external file, export `BIOTRON_ENV_FILE=/absolute/path/to/stack.env` before
+both launch and migration commands; a previous launch `--env-file` flag is not
+retained. Native migrations use `SPRINTER_NATIVE_MIGRATE_DATABASE_URL` when set,
+so the same file can keep a `postgres:5432` owner URL for Compose and a
+`localhost:POSTGRES_PORT` owner URL for native commands.
 No merge publishes images, deploys services, or changes a host. Use
 `scripts/launch` to select Compose files and create the required networks.
 

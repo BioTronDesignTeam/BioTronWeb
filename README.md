@@ -68,14 +68,23 @@ belongs in Git; never commit a filled file.
 service only the settings it needs. Native commands use
 `scripts/with-env <biotron|exogui|sprinter> <command> [args...]`, which reads the
 same file as data and maps only that app's prefixed settings to native names.
+For an external file, export `BIOTRON_ENV_FILE=/absolute/path/to/stack.env`
+before both launch and native commands. A launch `--env-file` flag applies only
+to that invocation; it does not change later native commands.
 Native commands need Node from `mise install`; deployment needs Docker Compose,
 Bash and jq, without Node or a secrets service. Exported variables override file
-values. Use literal values without variable expansion for both workflows; quote
-values containing `$` or `#`. Other app/edge-local dotenv files stay disabled.
+values. Native commands also honor explicitly exported unprefixed names, such
+as `FRONTEND_URL`, ahead of file aliases. Shared telemetry uses nonempty app
+settings first, then shared fallbacks in both workflows. Use literal values
+without variable expansion; use single quotes for values containing `$` or `#`.
+Other app/edge-local dotenv files stay disabled.
 
-For native Sprinter development, use database URLs addressing `localhost` and
-`POSTGRES_PORT`; containers instead use `postgres:5432`. The migration URL must
-use the database owner, and the app URL its restricted login. See the template.
+For native Sprinter development, set `SPRINTER_NATIVE_DATABASE_URL` and
+`SPRINTER_NATIVE_MIGRATE_DATABASE_URL` to URLs addressing `localhost` and
+`POSTGRES_PORT`. Keep the regular `SPRINTER_DATABASE_URL` and
+`SPRINTER_MIGRATE_DATABASE_URL` at `postgres:5432` for containers. Native overrides
+are optional for a database address reachable from both workflows. Migration
+URLs must use the database owner, and app URLs its restricted login.
 
 On a deployment host, keep the file outside the checkout, for example
 `/etc/biotron/stack.env`, owned by root with mode `0600`, with a separate encrypted

@@ -210,10 +210,12 @@ id is a string of digits. A guard must name at least one role.
 `VITE_API_URL` points at this app's API (localhost:8082, or `/api` in deployment).
 Google Calendar uses `GOOGLE_CALENDAR_ID` and `GOOGLE_CALENDAR_API_KEY`.
 
-Discord is off by default. Set `SPRINTER_DISCORD_ENABLED=true`, `DISCORD_TOKEN`
-and `DISCORD_GUILD_ID` to enable it. Existing `GEMINI_API_KEY`, `GEMINI_MODEL`,
-`THREAD_MAX_TURNS`, `AGENT_TIMEOUT`, `POLL_INTERVAL`, `CORS_ORIGINS` and optional
-Grafana/PostHog logging settings retain their existing behavior. See [Environment settings](../../.env.example).
+Discord is off by default. Set `SPRINTER_DISCORD_ENABLED=true`,
+`SPRINTER_DISCORD_TOKEN` and `SPRINTER_DISCORD_GUILD_ID` in the selected file to
+enable it. Compose and `scripts/with-env sprinter` map the prefixed credentials
+to the backend's `DISCORD_TOKEN` and `DISCORD_GUILD_ID`. Use the same `SPRINTER_`
+prefix for other backend settings in the file, including Gemini, polling,
+CORS and app-specific telemetry. See [Environment settings](../../.env.example).
 
 ## Events
 

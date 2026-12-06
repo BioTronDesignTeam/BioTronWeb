@@ -32,7 +32,7 @@ class RuntimeConfigTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        paths = ['scripts/launch', '.env.example', 'docker-compose.yml', 'infra/database/compose.yml',
+        paths = ['scripts/launch', 'scripts/with-env', '.env.example', 'docker-compose.yml', 'infra/database/compose.yml',
                  'infra/proxy/compose.yml',
                  'infra/no-host-ports.yml']
         paths += [f'apps/{app}/docker-compose.yml' for app in APPS]
@@ -98,6 +98,33 @@ class RuntimeConfigTests(unittest.TestCase):
         for name, service in services.items():
             if name.endswith('-web') or name == 'postgres':
                 self.assertIn('healthcheck', service, name)
+
+    def test_sprinter_log_level_uses_app_setting_then_shared_fallback(self):
+        self.env.update(SPRINTER_LOG_LEVEL='debug', LOG_LEVEL='warn')
+        self.assertEqual(self.config()['services']['sprinter-bot']['environment']['LOG_LEVEL'],
+                         'debug')
+        self.env['SPRINTER_LOG_LEVEL'] = ''
+        self.assertEqual(self.config()['services']['sprinter-bot']['environment']['LOG_LEVEL'],
+                         'warn')
+
+    def test_shared_telemetry_and_literal_dollars_match_native_commands(self):
+        file = self.root / '.env'
+        file.write_text('GRAFANA_OTLP_ENDPOINT=https://shared.example.test\n'
+                        "POSTHOG_API_KEY='fixture-$literal # value'\n"
+                        'BIOTRON_ENV=staging\nLOG_LEVEL=debug\n'
+                        'EXOGUI_GRAFANA_OTLP_ENDPOINT=\nSPRINTER_LOG_LEVEL=warn\n')
+        services = self.config('--env-file', str(file))['services']
+        names = ('GRAFANA_OTLP_ENDPOINT', 'POSTHOG_API_KEY', 'BIOTRON_ENV', 'LOG_LEVEL')
+        for app, service in [('exogui', 'exogui-api'), ('sprinter', 'sprinter-bot')]:
+            result = self.run_command('./scripts/with-env', app, 'python3', '-c',
+                                      'import json,os; print(json.dumps(dict(os.environ)))')
+            native = json.loads(result.stdout)
+            for name in names:
+                # Compose escapes literal dollars when serializing its model;
+                # the running container receives the unescaped value.
+                rendered = services[service]['environment'][name].replace('$$', '$')
+                self.assertEqual(native[name], rendered,
+                                 (app, name))
 
     def test_launch_accepts_injected_values(self):
         self.secrets()
