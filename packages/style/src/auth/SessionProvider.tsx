@@ -11,10 +11,9 @@ import {
 } from './session';
 import { authStrings } from './strings';
 
-// Re-check this often while the tab is open, so a guest session that ends at
-// Eastern midnight, a ban, or a revoked permission shows without a reload.
+// Re-check membership and session expiry while the tab is open.
 const REVALIDATE_MS = 10 * 60 * 1000;
-// While Auth is unreachable, try again this often.
+// Retry failed session checks at this interval.
 const UNAVAILABLE_RETRY_MS = 15 * 1000;
 // Focus and visibility events come in bursts; one check covers them all.
 const FOCUS_THROTTLE_MS = 30 * 1000;
@@ -24,14 +23,10 @@ const ATTEMPTS = 3;
 const CHECK_TIMEOUT_MS = 8000;
 
 export type SessionProviderProps = {
-  /** Auth's base URL, such as `https://auth.example.org`. */
+  /** This app's API base URL, such as `/api`. */
   authUrl: string;
-  /**
-   * The app id in Auth. A guest session only counts for its own app, so leave
-   * it out only on Auth's own pages, where guests are always refused.
-   */
   appId?: string;
-  /** Permission keys of `appId` to check after sign-in. */
+  /** Permission keys to read from this app's session status. */
   permissions?: readonly string[];
   children: ReactNode;
 };

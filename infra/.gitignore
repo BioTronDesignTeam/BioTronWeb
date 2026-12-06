@@ -1,4 +1,4 @@
-# Keep accidental credential files out of Git; configuration lives in Infisical.
+# Keep accidental credential files out of Git; real environment files belong outside the checkout.
 .env
 .env.*
 secrets/
