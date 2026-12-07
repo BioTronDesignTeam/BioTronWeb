@@ -5,7 +5,7 @@ import (
 )
 
 // Config is the backend's runtime configuration, sourced from environment
-// variables passed by Compose or scripts/with-env. See .env.example for setup.
+// variables passed by Compose or scripts/with-env. See the root .env.example for setup.
 type Config struct {
 	Port        string
 	FrontendURL string

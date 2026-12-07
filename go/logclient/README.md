@@ -69,9 +69,8 @@ stays off and warns, naming the missing variables but never a value.
   says more.
 - **PostHog** gets product and audit events, not logs:
   - every `Info` event whose payload is a `map[string]any` with a non-empty
-    `actor_login` (admin and audit changes, such as Auth's `audit` and
-    Sprinter's `adminEvent`) or `operator_login` (Auth's sign-in and
-    sign-out). The login is the distinct id, the message the event name, and
+    `actor_login` (admin and audit changes, such as Sprinter's
+    `adminEvent`) or `operator_login`. The login is the distinct id, the message the event name, and
     the payload the properties, plus `service` and `environment`. These go
     whatever `LOG_LEVEL` says: they are a record of who did what.
   - anything sent with `Capture(distinctID, event, properties)`, which goes

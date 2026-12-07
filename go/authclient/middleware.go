@@ -15,7 +15,7 @@ import (
 // refusal is one request the client turned away.
 type refusal struct {
 	// Status is 401 (sign in), 403 (signed in, not permitted, or a mutating
-	// request without X-Requested-With), or 503 (Auth could not answer).
+	// request without X-Requested-With), or 503 (GitHub membership could not be checked).
 	Status int
 	// Message is the body's error text.
 	Message string
@@ -38,10 +38,10 @@ type sessionKey struct{}
 //
 // The answers:
 //
-//	mutating method without X-Requested-With  -> 403, before Auth is asked
-//	no cookie, or Auth refuses the session    -> 401 (sign in)
+//	mutating method without X-Requested-With  -> 403, before GitHub is asked
+//	no cookie, or an invalid session    -> 401 (sign in)
 //	signed in without the permission          -> 403
-//	Auth unreachable, no URL, or unreadable   -> 503 (fail closed, never open)
+//	GitHub unavailable or auth unconfigured   -> 503 (fail closed, never open)
 //
 // A request let through carries the session (SessionFrom, OperatorFrom), and
 // its request event names the operator.
@@ -89,7 +89,7 @@ type StatusField struct {
 // operator is left out when no one is signed in. Each field reports its
 // permission; permissions repeats them by name; extra adds the tool's own
 // keys, which never replace these. An anonymous caller gets 200 with every
-// permission false. Only an Auth that cannot answer is an error: 503.
+// permission false. A failed GitHub membership check returns 503.
 func (c *Client) StatusHandler(fields []StatusField, extra func(*http.Request) map[string]any) http.Handler {
 	permissions := make([]string, len(fields))
 	for i, field := range fields {
@@ -143,7 +143,7 @@ func OperatorFrom(r *http.Request) *Operator {
 	return session.Operator
 }
 
-// unavailable answers 503 for an Auth that could not answer, and says so on
+// unavailable answers 503 when authorization could not be checked, and logs on
 // stdout and as an Error event: the response alone does not say why.
 func (c *Client) unavailable(w http.ResponseWriter, r *http.Request, permission string, err error) {
 	message := strings.ReplaceAll(err.Error(), "\r", "")

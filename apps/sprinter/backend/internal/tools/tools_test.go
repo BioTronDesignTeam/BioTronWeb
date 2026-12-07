@@ -20,11 +20,6 @@ func TestCapResultSaysItCut(t *testing.T) {
 
 	long := strings.Repeat("row of text\n", 100)
 	got := capResult(long, 120, "Ask for fewer rows.")
-	if len(got) <= 120 {
-		// The notice is added after the cut, so the result is a little longer
-		// than the limit. What matters is that the content was cut.
-		t.Log("capped result is shorter than the limit plus its notice")
-	}
 	if strings.Count(got, "row of text") >= 100 {
 		t.Fatal("nothing was cut")
 	}
@@ -86,6 +81,3 @@ func TestCalendarUpcomingValidatesItsArguments(t *testing.T) {
 		t.Fatal("an unconfigured Calendar URL must be an error")
 	}
 }
-
-// The model picks the app id from the description, so the description must
-// name Auth's real ids. Exo GUI is exo-gui, not exo, and logger is gone.

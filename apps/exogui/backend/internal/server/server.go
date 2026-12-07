@@ -27,11 +27,9 @@ var statusFields = []authclient.StatusField{
 // gate runs before the route is known, so an unknown path under a prefix
 // asks for a session like a real one.
 type gated struct {
-	// live is /v1/live/: telemetry as it arrives. Needs `live`, which a daily
-	// guest key holds.
+	// live is /v1/live/: member-accessible telemetry as it arrives.
 	live *http.ServeMux
-	// historical is /v1/historical/: recorded sessions. Needs `historical`,
-	// which a daily guest key holds.
+	// historical is /v1/historical/: member-accessible recorded sessions.
 	historical *http.ServeMux
 	// commands is /v1/commands/: anything that moves or stops the hardware.
 	// Needs owner-only `commands` and X-Requested-With on
@@ -61,8 +59,7 @@ func newHandler(frontendURL string, events httplog.Sink, authz *authclient.Clien
 	//	routes.historical.HandleFunc("GET /v1/historical/sessions", h.Sessions)
 	//	routes.commands.HandleFunc("POST /v1/commands/stop", h.Stop)
 	//
-	// A member with no grant gets 403 from all three. A daily guest key
-	// opens Live and Historical and gets 403 from Commands.
+	// Active members can read Live and Historical; Commands requires an owner.
 	routes := gated{live: http.NewServeMux(), historical: http.NewServeMux(), commands: http.NewServeMux()}
 	mux.Handle("/v1/live/", authz.Require(auth.PermissionLive)(routes.live))
 	mux.Handle("/v1/historical/", authz.Require(auth.PermissionHistorical)(routes.historical))

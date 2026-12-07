@@ -8,23 +8,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 APPS = ('exogui', 'biotron', 'sprinter')
-# The apps that own a database schema, each with its own DATABASE_URL.
 DATABASE_APPS = ('sprinter',)
-# Each app role's password, and every database password an instance needs.
-ROLE_PASSWORDS = {f'{app.upper()}_DB_PASSWORD': f'pw-{app}' for app in DATABASE_APPS}
 DATABASE_PASSWORDS = dict(POSTGRES_PASSWORD='fixture-db', SPRINTER_DB_PASSWORD='fixture-sprinter')
 
-
-def database_url_parts(url):
-    """Split a database URL, so that no test spells out one with a password,
-    which secret scanners report."""
-    parts = urlsplit(url)
-    return (parts.scheme, parts.username, parts.password, f'{parts.hostname}:{parts.port}',
-            parts.path, parts.query)
 
 
 class RuntimeConfigTests(unittest.TestCase):

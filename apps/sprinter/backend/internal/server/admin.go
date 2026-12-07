@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -110,21 +111,31 @@ func guardSubject(r *http.Request) (string, error) {
 
 // --- Automations ------------------------------------------------------------
 
-// automationBody is one shape for create and update. Every field is a pointer
-// so PATCH can tell "leave this alone" from "set this to zero", and so create
-// can fill the defaults the operator did not send.
+// nullableInt distinguishes an omitted PATCH field from an explicit null.
+type nullableInt struct {
+	value   *int
+	present bool
+}
+
+func (n *nullableInt) UnmarshalJSON(data []byte) error {
+	n.present = true
+	return json.Unmarshal(data, &n.value)
+}
+
+// automationBody is shared by create and PATCH. Omitted fields keep defaults
+// or existing values; post_hour also accepts null to remove its time gate.
 type automationBody struct {
-	Kind          *string `json:"kind"`
-	Name          *string `json:"name"`
-	ScopeID       *string `json:"scope_id"`
-	ChannelID     *string `json:"channel_id"`
-	LeadUserID    *string `json:"lead_user_id"`
-	LeadHours     *int    `json:"lead_hours"`
-	LookbackHours *int    `json:"lookback_hours"`
-	AnyAuthor     *bool   `json:"any_author"`
-	PostHour      *int    `json:"post_hour"`
-	Deliver       *string `json:"deliver"`
-	Enabled       *bool   `json:"enabled"`
+	Kind          *string     `json:"kind"`
+	Name          *string     `json:"name"`
+	ScopeID       *string     `json:"scope_id"`
+	ChannelID     *string     `json:"channel_id"`
+	LeadUserID    *string     `json:"lead_user_id"`
+	LeadHours     *int        `json:"lead_hours"`
+	LookbackHours *int        `json:"lookback_hours"`
+	AnyAuthor     *bool       `json:"any_author"`
+	PostHour      nullableInt `json:"post_hour"`
+	Deliver       *string     `json:"deliver"`
+	Enabled       *bool       `json:"enabled"`
 }
 
 func (h *Handler) listAutomations(w http.ResponseWriter, r *http.Request) error {
@@ -255,8 +266,8 @@ func apply(automation *store.Automation, body automationBody) error {
 	if body.AnyAuthor != nil {
 		automation.AnyAuthor = *body.AnyAuthor
 	}
-	if body.PostHour != nil {
-		automation.PostHour = body.PostHour
+	if body.PostHour.present {
+		automation.PostHour = body.PostHour.value
 	}
 	if body.Deliver != nil {
 		automation.Deliver = *body.Deliver

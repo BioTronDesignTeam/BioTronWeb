@@ -19,12 +19,8 @@ Library-only dev/preview commands use port 5176 with strict port checking.
 BioTronStyle is a build-time dependency for other frontends. It has no runtime
 container, environment file, database, or production service.
 
-Consumers install a tagged release or pinned commit from GitHub, then import
-the components and stylesheet:
-
-```bash
-npm install github:BioTronDesignTeam/BioTronStyle#<tag-or-commit>
-```
+The app workspaces depend on `@biotron/style` through the root npm workspace.
+Import the components and stylesheet:
 
 ```tsx
 import { AuthScreen, ThemeToggle, UserMenu } from '@biotron/style';
@@ -33,31 +29,24 @@ import '@biotron/style/styles.css';
 
 ## Sessions
 
-`src/auth` is the one sign-in flow for Auth, Exo, Calendar, and Sprinter.
-Site is public and must not mount it.
+`src/auth` supplies the shared session UI for ExoGUI and Sprinter. The public
+site does not mount it. Each tool uses its own API and host-only session cookie.
 
 ```tsx
-<SessionProvider authUrl={AUTH_URL} appId="sprinter" permissions={['admin']}>
+<SessionProvider authUrl={API_URL} permissions={['admin']}>
   <RequireAuth productName="Sprinter" permission="admin">{page}</RequireAuth>
 </SessionProvider>
 ```
 
-- `useSession()` gives `status` (`loading`, `anon`, `authed`, or
-  `unavailable` when Auth cannot be reached), `operator`, `can(permission)`,
-  `login`, `loginGuest`, `logout`, `logoutEverywhere` (ends every session of
-  a member, on every device), `refresh`, and `expire` (call it when an API
-  answers 401).
-- Each check gives up after 8 seconds (`AbortSignal.timeout`), so a hung Auth
-  reaches the outage screen in under half a minute instead of waiting on the
-  proxy three times over.
-- The provider reads Auth's `?auth=denied` and `?auth=banned` notices, strips
-  them from the address, and says when a live session expires.
-- `RequireAuth` shows loading, sign-in, the outage screen, or `AccessDenied`
-  before the page. A public page skips it and gates only its editing controls
-  on `can()`.
-- `AccountControls` is the right end of a header: theme switch, then the
-  account menu or a Sign in button. The menu offers Sign out, and Sign out
-  everywhere to a member (not a guest).
+- `useSession()` exposes `status`, `operator`, `can(permission)`, `login`,
+  `logout`, `refresh`, and `expire`. Status is `loading`, `anon`, `authed`,
+  or `unavailable`. Call `expire` after an API answers 401.
+- The provider checks the app's `/v1/auth/status`, retries failures, and checks
+  again on focus and every ten minutes. Each request times out after eight seconds.
+- `RequireAuth` shows loading, sign-in, an outage screen, or `AccessDenied`
+  before the protected page. GitHub membership and owner checks run on the backend.
+- `AccountControls` shows the theme switch and account menu. Sign out ends
+  this browser's session in this app.
 - `UserMenu` is a disclosure, not an ARIA menu: its button opens a panel of
   ordinary buttons reached with Tab. Escape closes it and returns focus to
   the button; moving focus out of it also closes it.

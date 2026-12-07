@@ -1,10 +1,4 @@
-/**
- * Every user-facing word about signing in, roles, and permissions, in one
- * place. The glossary behind it is in AGENTS.md ("Wording"): "Sign in" and
- * "Sign out", never "log in"; the roles Superuser, Manager, Member, and Guest;
- * "permission" for the thing, "grant" and "revoke" for the actions; the
- * "Daily guest key"; and "Ask an organization owner." as the one line about who to ask.
- */
+/** Shared authentication copy; see AGENTS.md for the Sign in/Sign out and Owner/Member glossary. */
 export const authStrings = {
   signIn: 'Sign in',
   signInWithGitHub: 'Sign in with GitHub',
@@ -54,7 +48,7 @@ export type Role = 'Owner' | 'Member';
 
 type RoleFlags = { is_owner?: boolean };
 
-/** The one role a person holds, highest first. "Staff" is a code word only. */
+/** The GitHub organization role shown in the account menu. */
 export function roleOf(person: RoleFlags): Role {
   return person.is_owner ? 'Owner' : 'Member';
 }

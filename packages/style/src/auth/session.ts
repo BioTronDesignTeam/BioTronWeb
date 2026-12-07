@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 
-/** Who is signed in, exactly as Auth's `GET /auth/me` sends it. */
+/** The operator returned by the app's `/v1/auth/status`. */
 export type SessionOperator = {
   github_id: number;
   is_owner?: boolean;
@@ -67,11 +67,7 @@ export function stripNotice() {
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
-/**
- * Where Sign in sends the browser: GitHub, through Auth, coming back to this
- * app's origin. Only the origin comes back: Auth accepts no path, so a deep
- * link lands on the app's home page after sign-in.
- */
+/** Starts GitHub sign-in through the app API; the backend owns the return URL. */
 export function signInUrl(authBase: string, origin: string) {
   return `${authBase}/auth/github/login?redirect=${encodeURIComponent(origin)}`;
 }

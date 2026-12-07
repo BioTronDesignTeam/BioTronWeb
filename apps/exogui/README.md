@@ -6,7 +6,7 @@ command routes are a plan, not code. The machine list in the UI is a
 placeholder. The hardware side, an STM32 that reads the sensors and an ESP32
 that posts telemetry, is not in this repository.
 
-This app was the `exo-gui` repository. `exo-gui` is still its app id in Auth.
+This app was the `exo-gui` repository. `exo-gui` is still its sign-in app id.
 Its Compose project is `biotron-exogui`, and it reports its events as
 `exogui-api`.
 
@@ -52,9 +52,10 @@ and the optional Grafana and PostHog variables listed in
 
 - `FRONTEND_URL` is the one CORS origin.
 
-`VITE_API_URL` is compiled into the frontend bundle; Compose passes it to
-`exogui-web` as a build argument. A production build fails if it is unset.
-Session status and sign-in use that same app API.
+Before building for production, set `EXOGUI_VITE_API_URL=/api` in the selected
+environment file. Compose prioritizes this setting over `VITE_API_URL` and passes
+it to `exogui-web` as the `VITE_API_URL` build argument. The template defaults to
+localhost for development. Session status and sign-in use that same app API.
 
 ## Authorization
 
@@ -66,8 +67,8 @@ custom grants. See [authentication setup](../../go/authclient/README.md).
 
 ## Backend
 
-Go's standard `net/http`, with no framework. Exo issues no sessions; Auth
-does. CORS allows `FRONTEND_URL` only, with `GET`, `POST`, and `OPTIONS`.
+Go's standard `net/http`, with no framework. ExoGUI issues its own sessions
+through `go/authclient`. CORS allows `FRONTEND_URL` only, with `GET`, `POST`, and `OPTIONS`.
 `GET /health` answers `{"status":"ok"}` to anyone. Routes match exactly: `/health/` and `/HEALTH` are `404`.
 
 Exo reports to Grafana and PostHog as `exogui-api`. `/health` is never sent.
