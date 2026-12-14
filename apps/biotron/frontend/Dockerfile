@@ -6,7 +6,7 @@
 # with scripts off, because the library's prepare step would try to build
 # before its sources are copied in; the explicit build below runs once the
 # sources are present, library first, then the app that imports it.
-FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS build
+FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS build
 
 WORKDIR /repo
 
